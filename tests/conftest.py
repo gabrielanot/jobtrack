@@ -19,7 +19,6 @@ def test_db(tmp_path):
 def client(tmp_path, monkeypatch):
     """API test client wired to a temporary database."""
     monkeypatch.setattr(db, "db_path", str(tmp_path / "api.db"))
-    monkeypatch.setattr(db, "_schema_initialized", False)
 
     with TestClient(app) as test_client:
         yield test_client
