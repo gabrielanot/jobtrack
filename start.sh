@@ -6,117 +6,61 @@ echo "    JobTrack - AI Job Application Tracker"
 echo "=========================================="
 echo ""
 
-# Function for setup
-do_setup() {
-    echo "============================================"
-    echo "  AI MODE SETUP"
-    echo "============================================"
-    echo ""
-    echo "Choose your AI mode:"
-    echo ""
-    echo "  [1] FREE - Basic keyword matching"
-    echo "      No setup required, works offline"
-    echo "      Good for: Quick ATS score estimates"
-    echo ""
-    echo "  [2] FREE + OLLAMA - Local AI (Recommended)"
-    echo "      Requires: Ollama installed (free)"
-    echo "      Good for: Full AI features, 100% free"
-    echo "      Download: https://ollama.ai"
-    echo ""
-    echo "  [3] CLAUDE API - Best quality (Paid)"
-    echo "      Requires: Anthropic API key"
-    echo "      Good for: Best results, ~\$0.01/analysis"
-    echo ""
-    echo "============================================"
-    echo ""
-    echo "TIP: To change mode later, run: ./start.sh setup"
-    echo ""
-    
-    read -p "Enter choice (1, 2, or 3): " MODE_CHOICE
-    
-    case "$MODE_CHOICE" in
-        1)
-            echo "JOBTRACK_AI_MODE=free" > .env
-            echo ""
-            echo "[OK] Free mode selected - basic keyword matching"
-            echo ""
-            ;;
-        2)
-            echo "JOBTRACK_AI_MODE=ollama" > .env
-            echo ""
-            echo "[OK] Ollama mode selected"
-            echo ""
-            echo "--------------------------------------------"
-            echo "IMPORTANT - You need to install Ollama:"
-            echo ""
-            echo "  1. Download from: https://ollama.ai"
-            echo "  2. Install and run Ollama"
-            echo "  3. Open a NEW terminal and run:"
-            echo "     ollama pull llama3.2"
-            echo "  4. Wait for download to complete (~2GB)"
-            echo "  5. Keep Ollama running in background"
-            echo ""
-            echo "If Ollama is not running, JobTrack will"
-            echo "fall back to basic keyword matching."
-            echo "--------------------------------------------"
-            echo ""
-            read -p "Press Enter to continue..."
-            ;;
-        3)
-            echo ""
-            echo "You need an Anthropic API key."
-            echo "Get one at: https://console.anthropic.com/settings/keys"
-            echo ""
-            read -p "Paste your API key (starts with sk-ant-): " API_KEY
-            
-            if [ -n "$API_KEY" ]; then
-                echo "JOBTRACK_AI_MODE=claude" > .env
-                echo "ANTHROPIC_API_KEY=$API_KEY" >> .env
-                echo ""
-                echo "[OK] Claude mode configured!"
-                echo ""
-            else
-                echo ""
-                echo "[WARNING] No API key entered, falling back to free mode"
-                echo "JOBTRACK_AI_MODE=free" > .env
-                echo ""
-            fi
-            ;;
-        *)
-            echo ""
-            echo "[INFO] Invalid choice, using free mode"
-            echo "JOBTRACK_AI_MODE=free" > .env
-            echo ""
-            ;;
-    esac
+# True when .env holds a non-empty API key
+has_api_key() {
+    [ -f .env ] && grep -q '^ANTHROPIC_API_KEY=..*' .env
 }
 
-# Check if user wants to reconfigure
+# Ask for the Anthropic API key and save it to .env, keeping any other settings
+setup_api_key() {
+    echo "============================================"
+    echo "  SETUP - Anthropic API Key"
+    echo "============================================"
+    echo ""
+    echo "JobTrack uses Claude AI to analyze resumes,"
+    echo "generate cover letters and import job postings."
+    echo ""
+    echo "Get your API key at:"
+    echo "  https://console.anthropic.com/settings/keys"
+    echo ""
+    echo "Job tracking works without a key; only the AI"
+    echo "features need one."
+    echo "============================================"
+    echo ""
+
+    read -r -p "Paste your API key (starts with sk-ant-), or press Enter to skip: " API_KEY
+
+    if [ -z "$API_KEY" ]; then
+        echo ""
+        echo "[INFO] No API key entered. AI features are disabled."
+        echo "       Run \"./start.sh setup\" to add a key later."
+        echo ""
+        return
+    fi
+
+    case "$API_KEY" in
+        sk-ant-*) ;;
+        *) echo ""; echo "[WARNING] Key doesn't look valid - it should start with sk-ant-. Saving anyway." ;;
+    esac
+
+    if [ -f .env ]; then
+        grep -v '^ANTHROPIC_API_KEY=' .env > .env.tmp
+        mv .env.tmp .env
+    fi
+    echo "ANTHROPIC_API_KEY=$API_KEY" >> .env
+    echo ""
+    echo "[OK] API key saved!"
+    echo ""
+}
+
+# Ask on first run, or whenever the user wants to change the key
 if [ "$1" = "setup" ] || [ "$1" = "config" ] || [ "$1" = "reset" ]; then
-    do_setup
+    setup_api_key
+elif has_api_key; then
+    echo "[OK] API key found"
+else
+    setup_api_key
 fi
-
-# Check if this is first run
-NEED_SETUP=0
-if [ ! -f .env ]; then
-    NEED_SETUP=1
-elif ! grep -q "JOBTRACK_AI_MODE=" .env 2>/dev/null; then
-    NEED_SETUP=1
-fi
-
-if [ "$NEED_SETUP" = "1" ]; then
-    do_setup
-fi
-
-# Show current mode
-echo ""
-if [ -f .env ]; then
-    MODE=$(grep "JOBTRACK_AI_MODE=" .env | cut -d'=' -f2)
-    echo "Current AI Mode: $MODE"
-fi
-echo ""
-echo "TIP: To change AI mode, run: ./start.sh setup"
-echo ""
 
 # Check if Python is installed
 echo "[CHECK] Looking for Python..."
@@ -157,7 +101,7 @@ echo ""
 echo "Open your browser to: http://localhost:8000"
 echo ""
 echo "To stop: Press Ctrl+C"
-echo "To change AI mode: Run \"./start.sh setup\""
+echo "To change your API key: Run \"./start.sh setup\""
 echo "=========================================="
 echo ""
 
