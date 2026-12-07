@@ -7,7 +7,7 @@ Thank you for your interest in contributing! This is a learning project, and con
 1. Fork the repository
 2. Create a new branch (`git checkout -b feature/your-feature`)
 3. Make your changes
-4. Run tests (`pytest tests/`)
+4. Run tests and linting (`pytest tests/`, `ruff check backend/ tests/`, `ruff format --check backend/ tests/`)
 5. Commit your changes (`git commit -m 'Add some feature'`)
 6. Push to the branch (`git push origin feature/your-feature`)
 7. Open a Pull Request
@@ -23,7 +23,11 @@ Thank you for your interest in contributing! This is a learning project, and con
 
 ```bash
 pytest tests/ -v
+ruff check backend/ tests/
+ruff format --check backend/ tests/
 ```
+
+CI runs the same three commands on every pull request.
 
 ## Questions?
 
