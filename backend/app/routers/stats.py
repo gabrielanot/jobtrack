@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from .. import tracking
 from ..database import DbConn
 
 router = APIRouter(prefix="/api/stats", tags=["stats"])
@@ -28,4 +29,5 @@ def get_stats(conn: DbConn):
         "total_jobs": sum(by_status.values()),
         "by_status": by_status,
         "recent_activity": recent_activity,
+        "funnel": tracking.funnel(conn),
     }
