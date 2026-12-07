@@ -27,6 +27,8 @@ class JobBase(BaseModel):
 class JobCreate(JobBase):
     """Model for creating a new job"""
 
+    date_applied: date | None = None
+
 
 class JobUpdate(BaseModel):
     """Model for updating a job (all fields optional)"""
