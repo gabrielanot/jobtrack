@@ -321,6 +321,11 @@
         .status-interviewing { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
         .status-offer { background: rgba(16, 185, 129, 0.2); color: #34d399; }
         .status-rejected { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .status-screening { background: rgba(6, 182, 212, 0.2); color: #22d3ee; }
+        .status-accepted { background: rgba(34, 197, 94, 0.3); color: #4ade80; }
+        .status-declined { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
+        .status-withdrawn { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .status-ghosted { background: rgba(100, 116, 139, 0.3); color: #94a3b8; }
 
         /* Inline Status Select */
         .status-select {
@@ -353,6 +358,11 @@
         .status-select.status-interviewing { background-color: rgba(139, 92, 246, 0.2); color: #a78bfa; }
         .status-select.status-offer { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
         .status-select.status-rejected { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .status-select.status-screening { background-color: rgba(6, 182, 212, 0.2); color: #22d3ee; }
+        .status-select.status-accepted { background-color: rgba(34, 197, 94, 0.3); color: #4ade80; }
+        .status-select.status-declined { background-color: rgba(249, 115, 22, 0.2); color: #fb923c; }
+        .status-select.status-withdrawn { background-color: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .status-select.status-ghosted { background-color: rgba(100, 116, 139, 0.3); color: #94a3b8; }
 
         .status-select option {
             background: var(--bg-card);
@@ -858,6 +868,26 @@
             font-size: 13px;
         }
 
+        .timeline {
+            list-style: none;
+        }
+
+        .timeline li {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-left: 2px solid var(--border-color);
+            font-size: 14px;
+        }
+
+        .timeline-date {
+            min-width: 170px;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
         .status-select.outcome-pending { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; }
         .status-select.outcome-passed { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
         .status-select.outcome-failed { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
@@ -1035,6 +1065,25 @@
                                     <td colspan="4" class="empty-state">No upcoming interviews</td>
                                 </tr>
                             </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Application Funnel</h3>
+                    </div>
+                    <p class="form-hint" style="margin-bottom: 12px;">How many applications ever reached each step, including ones that have since closed.</p>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Step</th>
+                                    <th>Applications</th>
+                                    <th>From previous step</th>
+                                </tr>
+                            </thead>
+                            <tbody id="funnel-steps"></tbody>
                         </table>
                     </div>
                 </div>
@@ -1351,13 +1400,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Status</label>
-                        <select class="form-select" id="job-status">
-                            <option value="wishlist">Wishlist</option>
-                            <option value="applied">Applied</option>
-                            <option value="interviewing">Interviewing</option>
-                            <option value="offer">Offer</option>
-                            <option value="rejected">Rejected</option>
-                        </select>
+                        <select class="form-select" id="job-status"></select>
                     </div>
                 </div>
                 <div class="form-row">
@@ -1435,6 +1478,11 @@
                 </div>
 
                 <div class="detail-section">
+                    <h4>Status Timeline</h4>
+                    <ul class="timeline" id="details-timeline"></ul>
+                </div>
+
+                <div class="detail-section">
                     <h4>Contacts</h4>
                     <div class="table-container">
                         <table class="detail-list">
@@ -1495,7 +1543,7 @@
         let jobsCache = [];
         let resumesCache = [];
         // Allowed values and labels for enumerated fields, served by the API.
-        let meta = { interview_types: [], interview_outcomes: [] };
+        let meta = { stages: [], interview_types: [], interview_outcomes: [] };
         let detailsJobId = null;
         let loadedDateApplied = '';
 
@@ -1698,6 +1746,7 @@
                 ]);
 
                 renderUpcomingInterviews(interviews);
+                renderFunnel(stats.funnel || []);
                 
                 document.getElementById('stat-total').textContent = stats.total_jobs || 0;
                 document.getElementById('stat-applied').textContent = stats.by_status?.applied || 0;
@@ -1714,7 +1763,7 @@
                         <tr>
                             <td>${escapeHtml(job.company)}</td>
                             <td>${escapeHtml(job.position)}</td>
-                            <td><span class="status-badge status-${job.status}">${job.status}</span></td>
+                            <td>${stageBadge(job.status)}</td>
                             <td>${formatDate(job.date_added)}</td>
                         </tr>
                     `).join('');
@@ -1743,6 +1792,16 @@
             `).join('');
         }
 
+        function renderFunnel(steps) {
+            document.getElementById('funnel-steps').innerHTML = steps.map(step => `
+                <tr>
+                    <td>${escapeHtml(step.label)}</td>
+                    <td>${step.count}</td>
+                    <td>${step.conversion === null ? '-' : `${Math.round(step.conversion * 100)}%`}</td>
+                </tr>
+            `).join('');
+        }
+
         // Jobs
         async function loadJobs() {
             try {
@@ -1763,12 +1822,8 @@
                         <td>${escapeHtml(job.location || '-')}</td>
                         <td>${job.salary_min ? `$${job.salary_min.toLocaleString()}` : '-'}${job.salary_max ? ` - $${job.salary_max.toLocaleString()}` : ''}</td>
                         <td>
-                            <select class="status-select status-${job.status}" onchange="updateJobStatus(${job.id}, this.value)" data-job-id="${job.id}">
-                                <option value="wishlist" ${job.status === 'wishlist' ? 'selected' : ''}>Wishlist</option>
-                                <option value="applied" ${job.status === 'applied' ? 'selected' : ''}>Applied</option>
-                                <option value="interviewing" ${job.status === 'interviewing' ? 'selected' : ''}>Interviewing</option>
-                                <option value="offer" ${job.status === 'offer' ? 'selected' : ''}>Offer</option>
-                                <option value="rejected" ${job.status === 'rejected' ? 'selected' : ''}>Rejected</option>
+                            <select class="status-select status-${cssToken(job.status)}" aria-label="Status" onchange="updateJobStatus(${job.id}, this.value)" data-job-id="${job.id}">
+                                ${stageOptions(job.status)}
                             </select>
                         </td>
                         <td>${formatDate(job.date_applied)}</td>
@@ -1796,7 +1851,7 @@
             document.getElementById('job-url').value = '';
             document.getElementById('job-salary-min').value = '';
             document.getElementById('job-salary-max').value = '';
-            document.getElementById('job-status').value = 'wishlist';
+            document.getElementById('job-status').innerHTML = stageOptions('wishlist');
             document.getElementById('job-notes').value = '';
             document.getElementById('job-description').value = '';
             document.getElementById('job-import-url').value = '';
@@ -1873,6 +1928,11 @@
                 job_description: document.getElementById('job-description').value.trim() || null
             };
 
+            // A status saved before the list was validated cannot be re-sent; leave it untouched
+            if (!isKnownStage(jobData.status)) {
+                delete jobData.status;
+            }
+
             // Send the applied date only when the user changed it, so the
             // server can still fill it in when the status leaves Wishlist.
             const dateApplied = document.getElementById('job-date-applied').value;
@@ -1920,7 +1980,7 @@
                 document.getElementById('job-url').value = job.job_url || '';
                 document.getElementById('job-salary-min').value = job.salary_min || '';
                 document.getElementById('job-salary-max').value = job.salary_max || '';
-                document.getElementById('job-status').value = job.status || 'wishlist';
+                document.getElementById('job-status').innerHTML = stageOptions(job.status);
                 document.getElementById('job-notes').value = job.notes || '';
                 document.getElementById('job-description').value = job.job_description || '';
                 setDateApplied(job.date_applied || '');
@@ -1956,7 +2016,7 @@
 
                 if (!response.ok) throw new Error('Failed to update status');
 
-                showToast(`Status updated to ${newStatus}`, 'success');
+                showToast(`Status updated to ${labelFor(meta.stages, newStatus)}`, 'success');
 
                 // Re-render the row (styling, applied date) and the dashboard stats
                 loadJobs();
@@ -1977,14 +2037,14 @@
 
                 document.getElementById('details-title').textContent = `${job.company} - ${job.position}`;
                 document.getElementById('details-meta').innerHTML = `
-                    <span class="status-badge status-${cssToken(job.status)}">${escapeHtml(job.status)}</span>
+                    ${stageBadge(job.status)}
                     <span>Added ${formatDate(job.date_added)}</span>
                     <span>${job.date_applied ? `Applied ${formatDate(job.date_applied)}` : 'Not applied yet'}</span>
                 `;
                 document.getElementById('interview-type').innerHTML = optionTags(meta.interview_types);
                 clearInputs(['interview-date', 'interview-notes', 'contact-name', 'contact-role', 'contact-email', 'contact-phone']);
 
-                await Promise.all([loadInterviews(), loadContacts()]);
+                await Promise.all([loadInterviews(), loadContacts(), loadTimeline()]);
                 openModal('details-modal');
             } catch (error) {
                 console.error('Error loading job details:', error);
@@ -2038,6 +2098,17 @@
         function deleteInterview(interviewId) {
             if (!confirm('Delete this interview?')) return;
             return changeDetails(loadInterviews, 'Interview deleted', () => api(`/api/interviews/${interviewId}`, 'DELETE'));
+        }
+
+        async function loadTimeline() {
+            const history = await api(`/api/jobs/${detailsJobId}/history`);
+            document.getElementById('details-timeline').innerHTML = history.map(change => `
+                <li>
+                    <span class="timeline-date">${formatDateTime(change.changed_at)}</span>
+                    ${change.from_status ? `${stageBadge(change.from_status)} <span>→</span>` : ''}
+                    ${stageBadge(change.to_status)}
+                </li>
+            `).join('');
         }
 
         async function loadContacts() {
@@ -2413,6 +2484,22 @@
             return options.map(option => `
                 <option value="${escapeHtml(option.value)}" ${option.value === selected ? 'selected' : ''}>${escapeHtml(option.label)}</option>
             `).join('');
+        }
+
+        function isKnownStage(value) {
+            return meta.stages.some(stage => stage.value === value);
+        }
+
+        // Stage options, plus the job's current status when it predates the validated list
+        function stageOptions(current) {
+            const legacy = current && !isKnownStage(current)
+                ? `<option value="${escapeHtml(current)}" selected disabled>${escapeHtml(current)}</option>`
+                : '';
+            return legacy + optionTags(meta.stages, current);
+        }
+
+        function stageBadge(status) {
+            return `<span class="status-badge status-${cssToken(status)}">${escapeHtml(labelFor(meta.stages, status))}</span>`;
         }
 
         function labelFor(options, value) {
