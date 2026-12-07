@@ -3,8 +3,11 @@ Pydantic models for request/response validation
 """
 
 from datetime import date, datetime
+from typing import ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
+
+from .domain import InterviewOutcome, InterviewType
 
 
 class JobBase(BaseModel):
@@ -52,47 +55,111 @@ class Job(JobBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ContactBase(BaseModel):
-    """Base contact model"""
+class PatchModel(BaseModel):
+    """
+    Base for partial updates: fields left out of the request stay unchanged.
 
-    job_id: int
-    name: str
-    role: str | None = None
-    email: str | None = None
-    phone: str | None = None
+    Every field is optional in the request, but the ones listed in NOT_NULL
+    may not be set to null explicitly, because their column requires a value.
+    """
+
+    NOT_NULL: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="after")
+    def _reject_null_for_required_fields(self) -> Self:
+        nulls = sorted(
+            name for name in self.model_fields_set & self.NOT_NULL if getattr(self, name) is None
+        )
+        if nulls:
+            raise ValueError(f"{', '.join(nulls)} cannot be null")
+        return self
 
 
-class ContactCreate(ContactBase):
-    """Model for creating a contact"""
+# ==================== CONTACT MODELS ====================
 
 
-class Contact(ContactBase):
+class ContactCreate(BaseModel):
+    """A person involved in a job's hiring process (recruiter, hiring manager, ...)"""
+
+    name: str = Field(..., min_length=1, max_length=200)
+    role: str | None = Field(None, max_length=200)
+    email: str | None = Field(None, max_length=320)
+    phone: str | None = Field(None, max_length=50)
+
+
+class ContactUpdate(PatchModel):
+    """Model for updating a contact (all fields optional)"""
+
+    NOT_NULL = frozenset({"name"})
+
+    name: str | None = Field(None, min_length=1, max_length=200)
+    role: str | None = Field(None, max_length=200)
+    email: str | None = Field(None, max_length=320)
+    phone: str | None = Field(None, max_length=50)
+
+
+class Contact(ContactCreate):
     """Complete contact model"""
 
     id: int
+    job_id: int
+    created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class InterviewBase(BaseModel):
-    """Base interview model"""
+# ==================== INTERVIEW MODELS ====================
 
-    job_id: int
-    interview_date: datetime
-    interview_type: str | None = None
+
+class InterviewCreate(BaseModel):
+    """
+    One interview round for a job.
+
+    interview_date is the local wall-clock time of the interview, so it
+    carries no timezone.
+    """
+
+    interview_date: NaiveDatetime
+    interview_type: InterviewType = InterviewType.OTHER
+    outcome: InterviewOutcome = InterviewOutcome.PENDING
     notes: str | None = None
 
 
-class InterviewCreate(InterviewBase):
-    """Model for creating an interview"""
+class InterviewUpdate(PatchModel):
+    """Model for updating an interview (all fields optional)"""
+
+    NOT_NULL = frozenset({"interview_date", "interview_type", "outcome"})
+
+    interview_date: NaiveDatetime | None = None
+    interview_type: InterviewType | None = None
+    outcome: InterviewOutcome | None = None
+    notes: str | None = None
 
 
-class Interview(InterviewBase):
-    """Complete interview model"""
+class Interview(BaseModel):
+    """
+    Complete interview model.
+
+    Type and outcome are plain strings on output so rows written before the
+    vocabulary was enforced can still be read.
+    """
 
     id: int
+    job_id: int
+    interview_date: datetime | None = None
+    interview_type: str
+    outcome: str
+    notes: str | None = None
+    created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduledInterview(Interview):
+    """An interview together with the job it belongs to"""
+
+    company: str
+    position: str
 
 
 class ResumeBase(BaseModel):

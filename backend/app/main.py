@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 from .config import FRONTEND_DIR
 from .database import db
-from .routers import ai, jobs, resumes, stats
+from .routers import ai, contacts, interviews, jobs, meta, resumes, stats
 
 API_VERSION = "1.0.0"
 
@@ -37,7 +37,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (jobs, stats, resumes, ai):
+for module in (jobs, interviews, contacts, stats, resumes, ai, meta):
     app.include_router(module.router)
 
 

@@ -103,3 +103,15 @@ def test_missing_job_returns_404(client):
     assert client.get("/api/jobs/999").status_code == 404
     assert client.put("/api/jobs/999", json={"status": "applied"}).status_code == 404
     assert client.delete("/api/jobs/999").status_code == 404
+
+
+def test_meta_lists_interview_vocabularies(client):
+    """The frontend builds its options from /api/meta"""
+    meta = client.get("/api/meta").json()
+    assert {"value": "phone_screen", "label": "Phone screen"} in meta["interview_types"]
+    assert [o["value"] for o in meta["interview_outcomes"]] == [
+        "pending",
+        "passed",
+        "failed",
+        "cancelled",
+    ]

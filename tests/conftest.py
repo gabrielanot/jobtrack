@@ -22,3 +22,10 @@ def client(tmp_path, monkeypatch):
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def job_id(client):
+    """The id of a freshly created job."""
+    response = client.post("/api/jobs", json={"company": "Acme", "position": "Engineer"})
+    return response.json()["id"]

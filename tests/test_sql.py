@@ -56,6 +56,14 @@ def make_legacy_db(tmp_path) -> Database:
     conn.execute(
         "INSERT INTO jobs (company, position, status) VALUES ('Acme', 'Engineer', 'applied')"
     )
+    # One child row of the existing job, and one left behind by a deleted job.
+    conn.executemany(
+        "INSERT INTO interviews (job_id, interview_date, interview_type) VALUES (?, ?, ?)",
+        [(1, "2026-01-15 10:00:00", "Phone call"), (99, "2026-01-16 10:00:00", None)],
+    )
+    conn.executemany(
+        "INSERT INTO contacts (job_id, name) VALUES (?, ?)", [(1, "Sam"), (99, "Ghost")]
+    )
     conn.commit()
     conn.close()
     return Database(str(path))
@@ -110,6 +118,14 @@ def test_legacy_database_is_upgraded_and_keeps_its_data(tmp_path):
     try:
         job = conn.execute("SELECT company, status FROM jobs").fetchone()
         assert (job["company"], job["status"]) == ("Acme", "applied")
+
+        # Children of existing jobs survive the table rebuild; orphans do not.
+        interviews = conn.execute("SELECT * FROM interviews").fetchall()
+        assert [(i["job_id"], i["interview_type"], i["outcome"]) for i in interviews] == [
+            (1, "Phone call", "pending")
+        ]
+        contacts = conn.execute("SELECT job_id, name FROM contacts").fetchall()
+        assert [tuple(c) for c in contacts] == [(1, "Sam")]
     finally:
         conn.close()
 

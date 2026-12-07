@@ -69,6 +69,49 @@ MIGRATIONS: tuple[str, ...] = (
         notes TEXT
     );
     """,
+    # 2 - Interviews and contacts become usable resources: they must belong
+    #     to a job, interviews gain an outcome, and both record when they
+    #     were logged. SQLite cannot add these constraints in place, so the
+    #     tables are rebuilt. Rows whose job no longer exists are dropped:
+    #     they are leftovers from before ON DELETE CASCADE was enforced.
+    #     New timestamps are ISO 8601 UTC ("...Z"); interview_date is the
+    #     local wall-clock time the candidate entered.
+    """
+    CREATE TABLE interviews_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        interview_date TEXT,
+        interview_type TEXT NOT NULL DEFAULT 'other',
+        outcome TEXT NOT NULL DEFAULT 'pending',
+        notes TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    INSERT INTO interviews_new (id, job_id, interview_date, interview_type, notes)
+        SELECT id, job_id, interview_date, COALESCE(interview_type, 'other'), notes
+        FROM interviews
+        WHERE job_id IN (SELECT id FROM jobs);
+    DROP TABLE interviews;
+    ALTER TABLE interviews_new RENAME TO interviews;
+    CREATE INDEX idx_interviews_job ON interviews(job_id);
+    CREATE INDEX idx_interviews_date ON interviews(interview_date);
+
+    CREATE TABLE contacts_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        role TEXT,
+        email TEXT,
+        phone TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    INSERT INTO contacts_new (id, job_id, name, role, email, phone)
+        SELECT id, job_id, COALESCE(name, ''), role, email, phone
+        FROM contacts
+        WHERE job_id IN (SELECT id FROM jobs);
+    DROP TABLE contacts;
+    ALTER TABLE contacts_new RENAME TO contacts;
+    CREATE INDEX idx_contacts_job ON contacts(job_id);
+    """,
 )
 
 
