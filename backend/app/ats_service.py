@@ -7,8 +7,8 @@ import json
 import os
 from pathlib import Path
 
+from anthropic import Anthropic, APIError, AuthenticationError
 from dotenv import load_dotenv
-from anthropic import Anthropic
 
 # Load environment variables from project root
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -34,8 +34,7 @@ def _check_client():
     """Check if Claude client is available"""
     if client is None:
         raise RuntimeError(
-            "Claude API key not configured. "
-            "Please add ANTHROPIC_API_KEY to your .env file."
+            "Claude API key not configured. Please add ANTHROPIC_API_KEY to your .env file."
         )
 
 
@@ -44,7 +43,7 @@ def analyze_resume_ats(resume_text: str, job_description: str) -> dict:
     Analyze a resume against a job description for ATS compatibility.
     """
     _check_client()
-    
+
     prompt = f"""You are an expert ATS (Applicant Tracking System) analyzer and career coach.
 
 Analyze this resume against the job description and provide:
@@ -71,13 +70,11 @@ Respond in this exact JSON format (no markdown, just pure JSON):
     message = client.messages.create(
         model="claude-sonnet-4-20250514",
         max_tokens=1024,
-        messages=[
-            {"role": "user", "content": prompt}
-        ]
+        messages=[{"role": "user", "content": prompt}],
     )
-    
+
     response_text = message.content[0].text
-    
+
     try:
         result = json.loads(response_text)
     except json.JSONDecodeError:
@@ -85,23 +82,20 @@ Respond in this exact JSON format (no markdown, just pure JSON):
             "score": 0,
             "missing_keywords": [],
             "suggestions": ["Could not analyze - please try again"],
-            "summary": response_text
+            "summary": response_text,
         }
-    
+
     return result
 
 
 def generate_cover_letter(
-    resume_text: str, 
-    job_description: str, 
-    company_name: str,
-    tone: str = "professional"
+    resume_text: str, job_description: str, company_name: str, tone: str = "professional"
 ) -> str:
     """
     Generate a personalized cover letter.
     """
     _check_client()
-    
+
     prompt = f"""You are an expert career coach and professional writer.
 
 Write a compelling cover letter for this candidate applying to {company_name}.
@@ -125,11 +119,9 @@ Write the cover letter now:"""
     message = client.messages.create(
         model="claude-sonnet-4-20250514",
         max_tokens=1500,
-        messages=[
-            {"role": "user", "content": prompt}
-        ]
+        messages=[{"role": "user", "content": prompt}],
     )
-    
+
     return message.content[0].text
 
 
@@ -138,8 +130,8 @@ def extract_job_details(job_description: str) -> dict:
     Extract structured job details from a job description using AI.
     """
     _check_client()
-    
-    prompt = f"""Extract job details from this job posting. 
+
+    prompt = f"""Extract job details from this job posting.
 
 JOB POSTING:
 {job_description}
@@ -163,13 +155,11 @@ Notes:
     message = client.messages.create(
         model="claude-sonnet-4-20250514",
         max_tokens=500,
-        messages=[
-            {"role": "user", "content": prompt}
-        ]
+        messages=[{"role": "user", "content": prompt}],
     )
-    
+
     response_text = message.content[0].text
-    
+
     try:
         result = json.loads(response_text)
         for key in result:
@@ -181,9 +171,9 @@ Notes:
             "position": None,
             "location": None,
             "salary_min": None,
-            "salary_max": None
+            "salary_max": None,
         }
-    
+
     return result
 
 
@@ -191,54 +181,59 @@ def fetch_and_extract_from_url(url: str) -> dict:
     """
     Fetch a job posting from URL and extract details.
     """
-    import urllib.request
     import urllib.error
+    import urllib.request
     from html.parser import HTMLParser
-    
+
     if client is None:
         return {
-            "error": "Claude API key not configured. Please add ANTHROPIC_API_KEY to your .env file."
+            "error": (
+                "Claude API key not configured. Please add ANTHROPIC_API_KEY to your .env file."
+            )
         }
-    
+
     class TextExtractor(HTMLParser):
         def __init__(self):
             super().__init__()
             self.text = []
-            self.skip_tags = {'script', 'style', 'meta', 'link', 'noscript'}
+            self.skip_tags = {"script", "style", "meta", "link", "noscript"}
             self.current_tag = None
-            
+
         def handle_starttag(self, tag, attrs):
             self.current_tag = tag
-            
+
         def handle_endtag(self, tag):
             self.current_tag = None
-            
+
         def handle_data(self, data):
             if self.current_tag not in self.skip_tags:
                 text = data.strip()
                 if text:
                     self.text.append(text)
-        
+
         def get_text(self):
-            return ' '.join(self.text)
-    
+            return " ".join(self.text)
+
     try:
         headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+            )
         }
-        
+
         req = urllib.request.Request(url, headers=headers)
-        
+
         with urllib.request.urlopen(req, timeout=10) as response:
-            html = response.read().decode('utf-8', errors='ignore')
-        
+            html = response.read().decode("utf-8", errors="ignore")
+
         parser = TextExtractor()
         parser.feed(html)
         page_text = parser.get_text()
-        
+
         if len(page_text) > 8000:
             page_text = page_text[:8000]
-        
+
         prompt = f"""Extract job details from this job posting page content.
 
 PAGE CONTENT:
@@ -251,20 +246,18 @@ Extract and respond in this exact JSON format (no markdown, just pure JSON):
     "location": "Location or null if not found",
     "salary_min": <minimum salary as integer or null>,
     "salary_max": <maximum salary as integer or null>,
-    "job_description": "The main job description text (requirements, responsibilities, etc.) - keep it under 2000 characters"
+    "job_description": "Main job description (requirements, responsibilities), max 2000 characters"
 }}
 """
 
         message = client.messages.create(
             model="claude-sonnet-4-20250514",
             max_tokens=2000,
-            messages=[
-                {"role": "user", "content": prompt}
-            ]
+            messages=[{"role": "user", "content": prompt}],
         )
-        
+
         response_text = message.content[0].text
-        
+
         try:
             result = json.loads(response_text)
             for key in result:
@@ -279,23 +272,24 @@ Extract and respond in this exact JSON format (no markdown, just pure JSON):
                 "salary_min": None,
                 "salary_max": None,
                 "job_description": page_text[:2000],
-                "error": "Could not parse job details"
+                "error": "Could not parse job details",
             }
-            
+
     except urllib.error.HTTPError as e:
         return {
-            "error": f"Could not access URL (HTTP {e.code}). LinkedIn and some sites block automated access."
+            "error": (
+                f"Could not access URL (HTTP {e.code}). "
+                "LinkedIn and some sites block automated access."
+            )
         }
     except urllib.error.URLError as e:
+        return {"error": f"Could not connect to URL: {e!s}"}
+    except AuthenticationError:
         return {
-            "error": f"Could not connect to URL: {str(e)}"
+            "error": (
+                "Claude API authentication failed. "
+                "Please check your ANTHROPIC_API_KEY in the .env file."
+            )
         }
-    except Exception as e:
-        error_msg = str(e)
-        if "authentication" in error_msg.lower() or "api key" in error_msg.lower():
-            return {
-                "error": "Claude API authentication failed. Please check your ANTHROPIC_API_KEY in the .env file."
-            }
-        return {
-            "error": f"Failed to fetch URL: {error_msg}"
-        }
+    except APIError as e:
+        return {"error": f"Failed to fetch URL: {e!s}"}

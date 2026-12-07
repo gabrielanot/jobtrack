@@ -1,17 +1,18 @@
 """
 Database initialization and connection management
 """
+
 import os
 import sqlite3
 
 
 class Database:
     """Handle SQLite database operations"""
-    
+
     def __init__(self, db_path: str):
         self.db_path = db_path
         self._schema_initialized = False
-    
+
     def connect(self):
         """Establish database connection"""
         # check_same_thread=False allows connection to be used across threads
@@ -19,20 +20,19 @@ class Database:
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
         conn.row_factory = sqlite3.Row  # Return rows as dictionaries
         return conn
-    
+
     def close(self):
         """Close database connection (no-op now since we don't cache)"""
-        pass
-    
+
     def initialize_schema(self):
         """Create database tables if they don't exist"""
         # Avoid re-initializing if already done (except for memory DBs)
         if self._schema_initialized and self.db_path != ":memory:":
             return
-            
+
         conn = self.connect()
         cursor = conn.cursor()
-        
+
         # Jobs table (with job_description column)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS jobs (
@@ -52,7 +52,7 @@ class Database:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        
+
         # Contacts table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS contacts (
@@ -65,7 +65,7 @@ class Database:
                 FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
             )
         """)
-        
+
         # Interviews table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS interviews (
@@ -92,7 +92,7 @@ class Database:
                 notes TEXT
             )
         """)
-        
+
         conn.commit()
         conn.close()
         self._schema_initialized = True
@@ -112,4 +112,3 @@ def get_db():
         yield connection
     finally:
         connection.close()
-        
