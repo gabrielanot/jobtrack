@@ -89,3 +89,17 @@ def test_get_stats(client):
     data = response.json()
     assert "total_jobs" in data
     assert "by_status" in data
+
+
+def test_frontend_is_served(client):
+    """The single-page frontend is served at the root"""
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "JobTrack" in response.text
+
+
+def test_missing_job_returns_404(client):
+    """Unknown ids are reported as 404 for every item operation"""
+    assert client.get("/api/jobs/999").status_code == 404
+    assert client.put("/api/jobs/999", json={"status": "applied"}).status_code == 404
+    assert client.delete("/api/jobs/999").status_code == 404

@@ -2,8 +2,13 @@
 Database initialization and connection management
 """
 
-import os
 import sqlite3
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends
+
+from .config import DATABASE_PATH
 
 
 class Database:
@@ -100,15 +105,17 @@ class Database:
 
 
 # Global database instance
-# Use environment variable for database path, default to "jobtrack.db"
-DB_PATH = os.getenv("DATABASE_PATH", "jobtrack.db")
-db = Database(DB_PATH)
+db = Database(DATABASE_PATH)
 
 
-def get_db():
-    """Dependency for FastAPI endpoints"""
+def get_db() -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: one connection per request, always closed."""
     connection = db.connect()
     try:
         yield connection
     finally:
         connection.close()
+
+
+# Annotated dependency so endpoints just declare `conn: DbConn`.
+DbConn = Annotated[sqlite3.Connection, Depends(get_db)]

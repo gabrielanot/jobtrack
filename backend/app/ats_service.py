@@ -5,19 +5,10 @@ Uses Claude API to analyze resumes against job descriptions
 
 import json
 import os
-from pathlib import Path
 
 from anthropic import Anthropic, APIError, AuthenticationError
-from dotenv import load_dotenv
 
-# Load environment variables from project root
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-ENV_PATH = PROJECT_ROOT / ".env"
-
-if ENV_PATH.exists():
-    load_dotenv(ENV_PATH)
-else:
-    load_dotenv()
+from .config import PROJECT_ROOT  # importing config also loads the .env file
 
 # Check if API key is available
 API_KEY = os.getenv("ANTHROPIC_API_KEY")
