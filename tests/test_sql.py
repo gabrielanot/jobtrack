@@ -119,6 +119,13 @@ def test_legacy_database_is_upgraded_and_keeps_its_data(tmp_path):
         job = conn.execute("SELECT company, status FROM jobs").fetchone()
         assert (job["company"], job["status"]) == ("Acme", "applied")
 
+        # The job's current status becomes the first entry of its history.
+        history = conn.execute("SELECT * FROM job_status_history").fetchall()
+        assert [(h["job_id"], h["from_status"], h["to_status"]) for h in history] == [
+            (1, None, "applied")
+        ]
+        assert history[0]["changed_at"].endswith("Z")
+
         # Children of existing jobs survive the table rebuild; orphans do not.
         interviews = conn.execute("SELECT * FROM interviews").fetchall()
         assert [(i["job_id"], i["interview_type"], i["outcome"]) for i in interviews] == [

@@ -10,12 +10,14 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 
 from backend.app.database import db
+from backend.app.domain import Stage
+from backend.app.tracking import record_status_change
 
 # Sample data
 companies = ['Google', 'Meta', 'Amazon', 'Apple', 'Microsoft', 'Netflix', 'Tesla']
 positions = ['Product Manager', 'Senior PM', 'Lead Product Manager', 'Technical PM']
 locations = ['Remote', 'San Francisco', 'New York', 'Seattle', 'Austin']
-statuses = ['wishlist', 'applied', 'interviewing', 'offer', 'rejected']
+statuses = [stage.value for stage in Stage]
 
 def generate_jobs(num_jobs=20):
     """Generate random job applications"""
@@ -42,6 +44,8 @@ def generate_jobs(num_jobs=20):
                             salary_max, status, date_added)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (company, position, location, salary_min, salary_max, status, date_added))
+        # Log the status like the API does, so generated jobs show up in the funnel
+        record_status_change(conn, cursor.lastrowid, None, status)
     
     conn.commit()
     db.close()

@@ -7,54 +7,7 @@ from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
 
-from .domain import InterviewOutcome, InterviewType
-
-
-class JobBase(BaseModel):
-    """Base job model with common fields"""
-
-    company: str = Field(..., min_length=1, max_length=200)
-    position: str = Field(..., min_length=1, max_length=200)
-    location: str | None = None
-    job_url: str | None = None
-    salary_min: int | None = Field(None, ge=0)
-    salary_max: int | None = Field(None, ge=0)
-    status: str = Field(default="wishlist")
-    notes: str | None = None
-    job_description: str | None = None  # Added missing field
-
-
-class JobCreate(JobBase):
-    """Model for creating a new job"""
-
-    date_applied: date | None = None
-
-
-class JobUpdate(BaseModel):
-    """Model for updating a job (all fields optional)"""
-
-    company: str | None = None
-    position: str | None = None
-    location: str | None = None
-    job_url: str | None = None
-    salary_min: int | None = None
-    salary_max: int | None = None
-    status: str | None = None
-    date_applied: date | None = None
-    notes: str | None = None
-    job_description: str | None = None  # Added missing field
-
-
-class Job(JobBase):
-    """Complete job model with all fields"""
-
-    id: int
-    date_added: date
-    date_applied: date | None = None
-    created_at: datetime
-    updated_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
+from .domain import InterviewOutcome, InterviewType, Stage
 
 
 class PatchModel(BaseModel):
@@ -75,6 +28,76 @@ class PatchModel(BaseModel):
         if nulls:
             raise ValueError(f"{', '.join(nulls)} cannot be null")
         return self
+
+
+# ==================== JOB MODELS ====================
+
+
+class JobBase(BaseModel):
+    """Job fields shared by requests and responses"""
+
+    company: str = Field(..., min_length=1, max_length=200)
+    position: str = Field(..., min_length=1, max_length=200)
+    location: str | None = None
+    job_url: str | None = None
+    salary_min: int | None = Field(None, ge=0)
+    salary_max: int | None = Field(None, ge=0)
+    notes: str | None = None
+    job_description: str | None = None
+
+
+class JobCreate(JobBase):
+    """Model for creating a new job"""
+
+    status: Stage = Stage.WISHLIST
+    date_applied: date | None = None
+
+
+class JobUpdate(PatchModel):
+    """Model for updating a job (all fields optional)"""
+
+    NOT_NULL = frozenset({"company", "position", "status"})
+
+    company: str | None = Field(None, min_length=1, max_length=200)
+    position: str | None = Field(None, min_length=1, max_length=200)
+    location: str | None = None
+    job_url: str | None = None
+    salary_min: int | None = Field(None, ge=0)
+    salary_max: int | None = Field(None, ge=0)
+    status: Stage | None = None
+    date_applied: date | None = None
+    notes: str | None = None
+    job_description: str | None = None
+
+
+class Job(JobBase):
+    """
+    Complete job model with all fields.
+
+    Status is a plain string on output so jobs saved before statuses were
+    validated can still be read.
+    """
+
+    id: int
+    status: str
+    date_added: date
+    date_applied: date | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class StatusChange(BaseModel):
+    """One entry of a job's status history"""
+
+    id: int
+    job_id: int
+    from_status: str | None = None
+    to_status: str
+    changed_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 # ==================== CONTACT MODELS ====================

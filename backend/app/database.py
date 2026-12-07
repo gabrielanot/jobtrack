@@ -112,6 +112,26 @@ MIGRATIONS: tuple[str, ...] = (
     ALTER TABLE contacts_new RENAME TO contacts;
     CREATE INDEX idx_contacts_job ON contacts(job_id);
     """,
+    # 3 - Append-only log of status changes, the basis for funnel and
+    #     time-in-stage analysis. Existing jobs get one starting row with
+    #     their current status, dated by their last update: the best
+    #     available estimate, since earlier changes were never recorded.
+    """
+    CREATE TABLE job_status_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        from_status TEXT,
+        to_status TEXT NOT NULL,
+        changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX idx_status_history_job ON job_status_history(job_id, changed_at);
+
+    INSERT INTO job_status_history (job_id, from_status, to_status, changed_at)
+        SELECT id, NULL, status,
+               strftime('%Y-%m-%dT%H:%M:%SZ', COALESCE(updated_at, created_at, 'now'))
+        FROM jobs
+        WHERE status IS NOT NULL;
+    """,
 )
 
 
