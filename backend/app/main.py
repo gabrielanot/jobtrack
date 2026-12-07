@@ -3,22 +3,31 @@ JobTrack FastAPI Application
 Main entry point for the API
 """
 
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
+from .ats_service import AIServiceError, is_configured
 from .config import FRONTEND_DIR
 from .database import db
 from .routers import ai, contacts, interviews, jobs, meta, resumes, stats
 
 API_VERSION = "1.0.0"
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.initialize_schema()
+    if not is_configured():
+        logger.warning(
+            "ANTHROPIC_API_KEY not found: job tracking works, but the AI features "
+            "(ATS analysis, cover letters, URL import) are disabled until it is set in .env"
+        )
     yield
 
 
@@ -39,6 +48,12 @@ app.add_middleware(
 
 for module in (jobs, interviews, contacts, stats, resumes, ai, meta):
     app.include_router(module.router)
+
+
+@app.exception_handler(AIServiceError)
+def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
+    """Report a failed AI request with the status and message the error carries."""
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 
 @app.get("/api")

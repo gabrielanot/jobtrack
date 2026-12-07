@@ -1,286 +1,300 @@
 """
-ATS Analysis Service - Claude API Version
-Uses Claude API to analyze resumes against job descriptions
+AI features backed by the Claude API: ATS analysis, cover letters and
+extraction of job details from postings.
+
+Every request goes through _send, the one place that knows the model, the
+request options and how API failures are reported.
 """
 
-import json
-import os
+import urllib.error
+import urllib.request
+from functools import lru_cache
+from html.parser import HTMLParser
+from typing import Any, TypeVar
+from urllib.parse import urlparse
 
-from anthropic import Anthropic, APIError, AuthenticationError
+import anthropic
+from pydantic import BaseModel, Field
 
-from .config import PROJECT_ROOT  # importing config also loads the .env file
+from .config import ANTHROPIC_MODEL
 
-# Check if API key is available
-API_KEY = os.getenv("ANTHROPIC_API_KEY")
-if not API_KEY:
-    print("⚠ WARNING: ANTHROPIC_API_KEY not found. Claude features will not work.")
-    print("  Please create a .env file at:", PROJECT_ROOT)
-    print("  With content: ANTHROPIC_API_KEY=your-key-here")
-    client = None
-else:
-    client = Anthropic()
+# Thinking is always on for current models and counts toward max_tokens, so the
+# limit must leave room for it on top of the reply.
+MAX_TOKENS = 16000
+
+# If the model's safety classifiers decline a request, let the API retry it on
+# its default fallback model instead of failing the call.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+# Upper bound on the page text sent for extraction (roughly 50k tokens). Larger
+# pages are rejected rather than silently cut, which could drop the posting.
+MAX_PAGE_CHARS = 200_000
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+)
 
 
-def _check_client():
-    """Check if Claude client is available"""
-    if client is None:
-        raise RuntimeError(
-            "Claude API key not configured. Please add ANTHROPIC_API_KEY to your .env file."
+ResultT = TypeVar("ResultT", bound=BaseModel)
+
+
+class AIServiceError(Exception):
+    """An AI request could not be completed. `status_code` is the HTTP status to report."""
+
+    status_code = 502
+
+
+class AINotConfiguredError(AIServiceError):
+    """No Claude API credentials are available."""
+
+    status_code = 503
+
+
+class JobPageError(Exception):
+    """A job posting URL could not be read."""
+
+
+# ==================== STRUCTURED RESULTS ====================
+# The API constrains its reply to these schemas, so results never need
+# hand-parsing. Fields without a default are always present in the reply.
+
+
+class ATSAnalysis(BaseModel):
+    score: int = Field(description="ATS compatibility score from 0 to 100")
+    missing_keywords: list[str] = Field(
+        description="Keywords from the job description that the resume lacks"
+    )
+    suggestions: list[str] = Field(
+        description="Specific changes that would improve the resume for this role"
+    )
+    summary: str = Field(description="Two or three sentences summarising the match")
+
+
+class JobDetails(BaseModel):
+    company: str | None = Field(description="Company name, or null if not stated")
+    position: str | None = Field(description="Job title exactly as posted, or null")
+    location: str | None = Field(
+        description="Location, including Remote or Hybrid when stated, or null"
+    )
+    salary_min: int | None = Field(description="Minimum salary as a whole number, or null")
+    salary_max: int | None = Field(
+        description="Maximum salary as a whole number (the minimum if only one is given), or null"
+    )
+
+
+class JobPosting(JobDetails):
+    job_description: str | None = Field(
+        description=(
+            "The complete job description as posted: responsibilities, requirements and "
+            "benefits, without site navigation or unrelated page content. Null if absent."
         )
+    )
+
+
+# ==================== CLIENT ====================
+
+
+@lru_cache(maxsize=1)
+def _client() -> anthropic.Anthropic:
+    """The shared API client. Credentials are resolved from the environment."""
+    return anthropic.Anthropic()
+
+
+def is_configured() -> bool:
+    """Whether Claude API credentials are available."""
+    client = _client()
+    return bool(client.api_key or client.auth_token or client.credentials)
+
+
+def _send(*, system: str, content: str, effort: str, output_format: type[BaseModel] | None = None):
+    """
+    Send one request and return the response, translating failures to AIServiceError.
+
+    With `output_format`, the reply is constrained to that schema and parsed.
+    """
+    if not is_configured():
+        raise AINotConfiguredError(
+            "AI features are not set up. Add ANTHROPIC_API_KEY to the .env file in the "
+            "project folder and restart JobTrack."
+        )
+
+    messages = _client().beta.messages
+    request: dict[str, Any] = {
+        "model": ANTHROPIC_MODEL,
+        "max_tokens": MAX_TOKENS,
+        "betas": [FALLBACK_BETA],
+        "fallbacks": "default",
+        "output_config": {"effort": effort},
+        "system": system,
+        "messages": [{"role": "user", "content": content}],
+    }
+    try:
+        if output_format is None:
+            response = messages.create(**request)
+        else:
+            response = messages.parse(output_format=output_format, **request)
+    except anthropic.AuthenticationError as e:
+        raise AIServiceError(
+            "Claude API authentication failed. Check ANTHROPIC_API_KEY in the .env file."
+        ) from e
+    except anthropic.RateLimitError as e:
+        raise AIServiceError("The Claude API rate limit was reached. Try again shortly.") from e
+    except anthropic.APIStatusError as e:
+        raise AIServiceError(f"The Claude API returned an error: {e.message}") from e
+    except anthropic.APIConnectionError as e:
+        raise AIServiceError("Could not reach the Claude API. Check your connection.") from e
+
+    if response.stop_reason == "refusal":
+        raise AIServiceError("The AI model declined this request.")
+    if response.stop_reason == "max_tokens":
+        raise AIServiceError("The AI response was cut off before it finished. Try again.")
+    return response
+
+
+def _ask_for_text(**request: Any) -> str:
+    response = _send(**request)
+    return "".join(block.text for block in response.content if block.type == "text").strip()
+
+
+def _ask_for(output_format: type[ResultT], **request: Any) -> ResultT:
+    response = _send(output_format=output_format, **request)
+    if response.parsed_output is None:
+        raise AIServiceError("The AI response could not be read. Try again.")
+    return response.parsed_output
+
+
+# ==================== FEATURES ====================
 
 
 def analyze_resume_ats(resume_text: str, job_description: str) -> dict:
-    """
-    Analyze a resume against a job description for ATS compatibility.
-    """
-    _check_client()
-
-    prompt = f"""You are an expert ATS (Applicant Tracking System) analyzer and career coach.
-
-Analyze this resume against the job description and provide:
-1. An ATS compatibility score from 0-100
-2. Keywords from the job description that are MISSING from the resume
-3. Specific suggestions to improve the resume for this role
-4. A brief summary of the analysis
-
-RESUME:
-{resume_text}
-
-JOB DESCRIPTION:
-{job_description}
-
-Respond in this exact JSON format (no markdown, just pure JSON):
-{{
-    "score": <number 0-100>,
-    "missing_keywords": ["keyword1", "keyword2", ...],
-    "suggestions": ["suggestion1", "suggestion2", ...],
-    "summary": "Brief 2-3 sentence summary of the analysis"
-}}
-"""
-
-    message = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=1024,
-        messages=[{"role": "user", "content": prompt}],
+    """Analyze a resume against a job description for ATS compatibility."""
+    analysis = _ask_for(
+        ATSAnalysis,
+        system=(
+            "You are an expert in Applicant Tracking Systems (ATS) and a career coach. "
+            "Compare the candidate's resume with the job description. Score how well an ATS "
+            "would match them, list the job description's keywords the resume is missing, "
+            "and suggest specific improvements to the resume for this role. Base everything "
+            "on the two documents only."
+        ),
+        content=(
+            f"<resume>\n{resume_text}\n</resume>\n\n"
+            f"<job_description>\n{job_description}\n</job_description>"
+        ),
+        effort="medium",
     )
-
-    response_text = message.content[0].text
-
-    try:
-        result = json.loads(response_text)
-    except json.JSONDecodeError:
-        result = {
-            "score": 0,
-            "missing_keywords": [],
-            "suggestions": ["Could not analyze - please try again"],
-            "summary": response_text,
-        }
-
-    return result
+    # The schema cannot bound the number, so keep it in range here.
+    analysis.score = max(0, min(100, analysis.score))
+    return analysis.model_dump()
 
 
 def generate_cover_letter(
     resume_text: str, job_description: str, company_name: str, tone: str = "professional"
 ) -> str:
-    """
-    Generate a personalized cover letter.
-    """
-    _check_client()
-
-    prompt = f"""You are an expert career coach and professional writer.
-
-Write a compelling cover letter for this candidate applying to {company_name}.
-
-RESUME:
-{resume_text}
-
-JOB DESCRIPTION:
-{job_description}
-
-INSTRUCTIONS:
-- Tone: {tone}
-- Length: 3-4 paragraphs
-- Highlight relevant experience from the resume
-- Show enthusiasm for the specific role and company
-- Include a strong opening and call to action
-- Do NOT use placeholder text like [Your Name] - write it as a complete letter
-
-Write the cover letter now:"""
-
-    message = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=1500,
-        messages=[{"role": "user", "content": prompt}],
+    """Generate a personalized cover letter."""
+    return _ask_for_text(
+        system=(
+            "You are an expert career coach and professional writer. Write a cover letter "
+            "for the candidate whose resume is given, applying for the described role.\n\n"
+            "- Three to four paragraphs, with a strong opening and a call to action.\n"
+            "- Highlight the experience from the resume that is most relevant to the role, "
+            "and show enthusiasm for this specific role and company.\n"
+            "- Use only facts found in the resume; the letter is sent as written, so it "
+            "must be complete, with no placeholders such as [Your Name].\n"
+            "- Reply with the letter only, with no introduction or notes around it."
+        ),
+        content=(
+            f"Company: {company_name}\nTone: {tone}\n\n"
+            f"<resume>\n{resume_text}\n</resume>\n\n"
+            f"<job_description>\n{job_description}\n</job_description>"
+        ),
+        effort="medium",
     )
-
-    return message.content[0].text
 
 
 def extract_job_details(job_description: str) -> dict:
-    """
-    Extract structured job details from a job description using AI.
-    """
-    _check_client()
-
-    prompt = f"""Extract job details from this job posting.
-
-JOB POSTING:
-{job_description}
-
-Extract and respond in this exact JSON format (no markdown, just pure JSON):
-{{
-    "company": "Company name or null if not found",
-    "position": "Job title or null if not found",
-    "location": "Location (city, state, remote, etc.) or null if not found",
-    "salary_min": <minimum salary as integer or null if not found>,
-    "salary_max": <maximum salary as integer or null if not found>
-}}
-
-Notes:
-- For salary, extract numbers only (e.g., "$150,000" becomes 150000)
-- If salary is a single number, use it for both min and max
-- If location says "Remote" or "Hybrid", include that
-- Be precise with the job title - use exactly what's posted
-"""
-
-    message = client.messages.create(
-        model="claude-sonnet-4-20250514",
-        max_tokens=500,
-        messages=[{"role": "user", "content": prompt}],
+    """Extract structured job details from the text of a job posting."""
+    details = _ask_for(
+        JobDetails,
+        system=(
+            "Extract the job details from the job posting. Use null for anything the "
+            "posting does not state; never guess."
+        ),
+        content=f"<job_posting>\n{job_description}\n</job_posting>",
+        effort="low",
     )
-
-    response_text = message.content[0].text
-
-    try:
-        result = json.loads(response_text)
-        for key in result:
-            if result[key] == "null" or result[key] == "None":
-                result[key] = None
-    except json.JSONDecodeError:
-        result = {
-            "company": None,
-            "position": None,
-            "location": None,
-            "salary_min": None,
-            "salary_max": None,
-        }
-
-    return result
+    return details.model_dump()
 
 
 def fetch_and_extract_from_url(url: str) -> dict:
-    """
-    Fetch a job posting from URL and extract details.
-    """
-    import urllib.error
-    import urllib.request
-    from html.parser import HTMLParser
+    """Fetch a job posting page and extract its details, including the description."""
+    page_text = fetch_page_text(url)
+    posting = _ask_for(
+        JobPosting,
+        system=(
+            "The text below was taken from a web page showing a job posting. Extract the "
+            "job details from it. Use null for anything the page does not state; never guess."
+        ),
+        content=f"<page_text>\n{page_text}\n</page_text>",
+        effort="low",
+    )
+    return posting.model_dump()
 
-    if client is None:
-        return {
-            "error": (
-                "Claude API key not configured. Please add ANTHROPIC_API_KEY to your .env file."
-            )
-        }
 
-    class TextExtractor(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.text = []
-            self.skip_tags = {"script", "style", "meta", "link", "noscript"}
-            self.current_tag = None
+# ==================== JOB PAGE FETCHING ====================
 
-        def handle_starttag(self, tag, attrs):
-            self.current_tag = tag
 
-        def handle_endtag(self, tag):
-            self.current_tag = None
+class _TextExtractor(HTMLParser):
+    """Collect the visible text of an HTML page, skipping scripts and styles."""
 
-        def handle_data(self, data):
-            if self.current_tag not in self.skip_tags:
-                text = data.strip()
-                if text:
-                    self.text.append(text)
+    SKIPPED_TAGS = frozenset({"script", "style", "noscript"})
 
-        def get_text(self):
-            return " ".join(self.text)
+    def __init__(self):
+        super().__init__()
+        self._parts: list[str] = []
+        self._skip_depth = 0
 
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIPPED_TAGS:
+            self._skip_depth += 1
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIPPED_TAGS and self._skip_depth:
+            self._skip_depth -= 1
+
+    def handle_data(self, data):
+        text = data.strip()
+        if text and not self._skip_depth:
+            self._parts.append(text)
+
+    def text(self) -> str:
+        return " ".join(self._parts)
+
+
+def fetch_page_text(url: str) -> str:
+    """Download a web page and return its visible text."""
+    # urllib would also open file:// and other local schemes; only fetch web pages.
+    if urlparse(url).scheme not in ("http", "https"):
+        raise JobPageError("Only http and https URLs can be imported.")
+
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
-            )
-        }
-
-        req = urllib.request.Request(url, headers=headers)
-
-        with urllib.request.urlopen(req, timeout=10) as response:
+        with urllib.request.urlopen(request, timeout=10) as response:
             html = response.read().decode("utf-8", errors="ignore")
-
-        parser = TextExtractor()
-        parser.feed(html)
-        page_text = parser.get_text()
-
-        if len(page_text) > 8000:
-            page_text = page_text[:8000]
-
-        prompt = f"""Extract job details from this job posting page content.
-
-PAGE CONTENT:
-{page_text}
-
-Extract and respond in this exact JSON format (no markdown, just pure JSON):
-{{
-    "company": "Company name or null if not found",
-    "position": "Job title or null if not found",
-    "location": "Location or null if not found",
-    "salary_min": <minimum salary as integer or null>,
-    "salary_max": <maximum salary as integer or null>,
-    "job_description": "Main job description (requirements, responsibilities), max 2000 characters"
-}}
-"""
-
-        message = client.messages.create(
-            model="claude-sonnet-4-20250514",
-            max_tokens=2000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-
-        response_text = message.content[0].text
-
-        try:
-            result = json.loads(response_text)
-            for key in result:
-                if result[key] == "null" or result[key] == "None":
-                    result[key] = None
-            return result
-        except json.JSONDecodeError:
-            return {
-                "company": None,
-                "position": None,
-                "location": None,
-                "salary_min": None,
-                "salary_max": None,
-                "job_description": page_text[:2000],
-                "error": "Could not parse job details",
-            }
-
     except urllib.error.HTTPError as e:
-        return {
-            "error": (
-                f"Could not access URL (HTTP {e.code}). "
-                "LinkedIn and some sites block automated access."
-            )
-        }
-    except urllib.error.URLError as e:
-        return {"error": f"Could not connect to URL: {e!s}"}
-    except AuthenticationError:
-        return {
-            "error": (
-                "Claude API authentication failed. "
-                "Please check your ANTHROPIC_API_KEY in the .env file."
-            )
-        }
-    except APIError as e:
-        return {"error": f"Failed to fetch URL: {e!s}"}
+        raise JobPageError(
+            f"Could not access URL (HTTP {e.code}). LinkedIn and some sites block automated access."
+        ) from e
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise JobPageError(f"Could not connect to URL: {e}") from e
+
+    parser = _TextExtractor()
+    parser.feed(html)
+    page_text = parser.text()
+
+    if not page_text:
+        raise JobPageError("No readable text was found at that URL.")
+    if len(page_text) > MAX_PAGE_CHARS:
+        raise JobPageError("That page is too large to import. Paste the job description instead.")
+    return page_text

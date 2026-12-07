@@ -2301,22 +2301,14 @@
             btn.innerHTML = '<div class="spinner"></div> Analyzing...';
 
             try {
-                const response = await fetch(`${API_URL}/api/analyze-ats`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        resume_text: resume,
-                        job_description: jobDesc
-                    })
+                const result = await api('/api/analyze-ats', 'POST', {
+                    resume_text: resume,
+                    job_description: jobDesc
                 });
-
-                if (!response.ok) throw new Error('Analysis failed');
-
-                const result = await response.json();
                 displayATSResults(result);
             } catch (error) {
                 console.error('Error:', error);
-                showToast('ATS analysis failed', 'error');
+                showToast(`ATS analysis failed: ${error.message}`, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -2374,25 +2366,17 @@
             btn.innerHTML = '<div class="spinner"></div> Generating...';
 
             try {
-                const response = await fetch(`${API_URL}/api/generate-cover-letter`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        resume_text: resume,
-                        job_description: jobDesc,
-                        company_name: company,
-                        tone: tone
-                    })
+                const result = await api('/api/generate-cover-letter', 'POST', {
+                    resume_text: resume,
+                    job_description: jobDesc,
+                    company_name: company,
+                    tone: tone
                 });
-
-                if (!response.ok) throw new Error('Generation failed');
-
-                const result = await response.json();
                 document.getElementById('cl-results').style.display = 'block';
                 document.getElementById('cl-preview').textContent = result.cover_letter;
             } catch (error) {
                 console.error('Error:', error);
-                showToast('Cover letter generation failed', 'error');
+                showToast(`Cover letter generation failed: ${error.message}`, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -21,3 +21,8 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", PROJECT_ROOT / "uploads" / "resumes"))
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+# Claude model used for the AI features. The requests in ats_service.py are
+# written for the current Opus and Sonnet models (e.g. claude-sonnet-5-5 to
+# trade some quality for lower cost).
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")
