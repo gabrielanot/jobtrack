@@ -2,150 +2,252 @@
 Pydantic models for request/response validation
 """
 
-from pydantic import ConfigDict
-from typing import Optional, List
 from datetime import date, datetime
-from pydantic import BaseModel, Field
+from typing import ClassVar, Self
+
+from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
+
+from .domain import InterviewOutcome, InterviewType, Stage
+
+
+class PatchModel(BaseModel):
+    """
+    Base for partial updates: fields left out of the request stay unchanged.
+
+    Every field is optional in the request, but the ones listed in NOT_NULL
+    may not be set to null explicitly, because their column requires a value.
+    """
+
+    NOT_NULL: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="after")
+    def _reject_null_for_required_fields(self) -> Self:
+        nulls = sorted(
+            name for name in self.model_fields_set & self.NOT_NULL if getattr(self, name) is None
+        )
+        if nulls:
+            raise ValueError(f"{', '.join(nulls)} cannot be null")
+        return self
+
+
+# ==================== JOB MODELS ====================
 
 
 class JobBase(BaseModel):
-    """Base job model with common fields"""
+    """Job fields shared by requests and responses"""
+
     company: str = Field(..., min_length=1, max_length=200)
     position: str = Field(..., min_length=1, max_length=200)
-    location: Optional[str] = None
-    job_url: Optional[str] = None
-    salary_min: Optional[int] = Field(None, ge=0)
-    salary_max: Optional[int] = Field(None, ge=0)
-    status: str = Field(default="wishlist")
-    notes: Optional[str] = None
-    job_description: Optional[str] = None  # Added missing field
+    location: str | None = None
+    job_url: str | None = None
+    salary_min: int | None = Field(None, ge=0)
+    salary_max: int | None = Field(None, ge=0)
+    notes: str | None = None
+    job_description: str | None = None
 
 
 class JobCreate(JobBase):
     """Model for creating a new job"""
-    pass
+
+    status: Stage = Stage.WISHLIST
+    date_applied: date | None = None
 
 
-class JobUpdate(BaseModel):
+class JobUpdate(PatchModel):
     """Model for updating a job (all fields optional)"""
-    company: Optional[str] = None
-    position: Optional[str] = None
-    location: Optional[str] = None
-    job_url: Optional[str] = None
-    salary_min: Optional[int] = None
-    salary_max: Optional[int] = None
-    status: Optional[str] = None
-    date_applied: Optional[date] = None
-    notes: Optional[str] = None
-    job_description: Optional[str] = None  # Added missing field
+
+    NOT_NULL = frozenset({"company", "position", "status"})
+
+    company: str | None = Field(None, min_length=1, max_length=200)
+    position: str | None = Field(None, min_length=1, max_length=200)
+    location: str | None = None
+    job_url: str | None = None
+    salary_min: int | None = Field(None, ge=0)
+    salary_max: int | None = Field(None, ge=0)
+    status: Stage | None = None
+    date_applied: date | None = None
+    notes: str | None = None
+    job_description: str | None = None
 
 
 class Job(JobBase):
-    """Complete job model with all fields"""
+    """
+    Complete job model with all fields.
+
+    Status is a plain string on output so jobs saved before statuses were
+    validated can still be read.
+    """
+
     id: int
+    status: str
     date_added: date
-    date_applied: Optional[date] = None
+    date_applied: date | None = None
     created_at: datetime
     updated_at: datetime
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 
-class ContactBase(BaseModel):
-    """Base contact model"""
+class StatusChange(BaseModel):
+    """One entry of a job's status history"""
+
+    id: int
     job_id: int
-    name: str
-    role: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
+    from_status: str | None = None
+    to_status: str
+    changed_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
-class ContactCreate(ContactBase):
-    """Model for creating a contact"""
-    pass
+# ==================== CONTACT MODELS ====================
 
 
-class Contact(ContactBase):
+class ContactCreate(BaseModel):
+    """A person involved in a job's hiring process (recruiter, hiring manager, ...)"""
+
+    name: str = Field(..., min_length=1, max_length=200)
+    role: str | None = Field(None, max_length=200)
+    email: str | None = Field(None, max_length=320)
+    phone: str | None = Field(None, max_length=50)
+
+
+class ContactUpdate(PatchModel):
+    """Model for updating a contact (all fields optional)"""
+
+    NOT_NULL = frozenset({"name"})
+
+    name: str | None = Field(None, min_length=1, max_length=200)
+    role: str | None = Field(None, max_length=200)
+    email: str | None = Field(None, max_length=320)
+    phone: str | None = Field(None, max_length=50)
+
+
+class Contact(ContactCreate):
     """Complete contact model"""
+
     id: int
-    
-    model_config = ConfigDict(from_attributes=True)
-
-
-class InterviewBase(BaseModel):
-    """Base interview model"""
     job_id: int
-    interview_date: datetime
-    interview_type: Optional[str] = None
-    notes: Optional[str] = None
+    created_at: datetime
 
-
-class InterviewCreate(InterviewBase):
-    """Model for creating an interview"""
-    pass
-
-
-class Interview(InterviewBase):
-    """Complete interview model"""
-    id: int
-    
     model_config = ConfigDict(from_attributes=True)
+
+
+# ==================== INTERVIEW MODELS ====================
+
+
+class InterviewCreate(BaseModel):
+    """
+    One interview round for a job.
+
+    interview_date is the local wall-clock time of the interview, so it
+    carries no timezone.
+    """
+
+    interview_date: NaiveDatetime
+    interview_type: InterviewType = InterviewType.OTHER
+    outcome: InterviewOutcome = InterviewOutcome.PENDING
+    notes: str | None = None
+
+
+class InterviewUpdate(PatchModel):
+    """Model for updating an interview (all fields optional)"""
+
+    NOT_NULL = frozenset({"interview_date", "interview_type", "outcome"})
+
+    interview_date: NaiveDatetime | None = None
+    interview_type: InterviewType | None = None
+    outcome: InterviewOutcome | None = None
+    notes: str | None = None
+
+
+class Interview(BaseModel):
+    """
+    Complete interview model.
+
+    Type and outcome are plain strings on output so rows written before the
+    vocabulary was enforced can still be read.
+    """
+
+    id: int
+    job_id: int
+    interview_date: datetime | None = None
+    interview_type: str
+    outcome: str
+    notes: str | None = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduledInterview(Interview):
+    """An interview together with the job it belongs to"""
+
+    company: str
+    position: str
 
 
 class ResumeBase(BaseModel):
     """Base resume model"""
+
     filename: str
     file_path: str
-    content: Optional[str] = None
-    file_type: Optional[str] = None
-    notes: Optional[str] = None
+    content: str | None = None
+    file_type: str | None = None
+    notes: str | None = None
 
 
 class ResumeCreate(BaseModel):
     """Model for creating a resume (manual entry)"""
+
     filename: str
     file_path: str
-    content: Optional[str] = None
-    file_type: Optional[str] = None
-    notes: Optional[str] = None
+    content: str | None = None
+    file_type: str | None = None
+    notes: str | None = None
 
 
 class ResumeUpdate(BaseModel):
     """Model for updating resume info"""
-    ats_score: Optional[int] = Field(None, ge=0, le=100)
-    ats_analysis: Optional[str] = None
-    notes: Optional[str] = None
+
+    ats_score: int | None = Field(None, ge=0, le=100)
+    ats_analysis: str | None = None
+    notes: str | None = None
 
 
 class Resume(ResumeBase):
     """Complete resume model"""
+
     id: int
     upload_date: datetime
-    ats_score: Optional[int] = None
-    ats_analysis: Optional[str] = None
-    
+    ats_score: int | None = None
+    ats_analysis: str | None = None
+
     model_config = ConfigDict(from_attributes=True)
 
 
 # ATS Analysis Models
 class ATSAnalysisRequest(BaseModel):
     """Request for ATS analysis"""
+
     resume_text: str
     job_description: str
-    resume_id: Optional[int] = None
+    resume_id: int | None = None
 
 
 class ATSAnalysisResponse(BaseModel):
     """Response from ATS analysis"""
+
     success: bool
     score: int
-    missing_keywords: List[str]
-    suggestions: List[str]
+    missing_keywords: list[str]
+    suggestions: list[str]
     summary: str
 
 
 class CoverLetterRequest(BaseModel):
     """Request for cover letter generation"""
+
     resume_text: str
     job_description: str
     company_name: str
@@ -154,27 +256,32 @@ class CoverLetterRequest(BaseModel):
 
 class CoverLetterResponse(BaseModel):
     """Response with generated cover letter"""
+
     success: bool
     cover_letter: str
 
 
 # ==================== JOB EXTRACTION MODELS ====================
 
+
 class JobExtractRequest(BaseModel):
     """Request model for extracting job details from description"""
+
     job_description: str
 
 
 class JobExtractFromURLRequest(BaseModel):
     """Request model for extracting job details from URL"""
+
     url: str
 
 
 class JobExtractResponse(BaseModel):
     """Response model for extracted job details"""
-    company: Optional[str] = None
-    position: Optional[str] = None
-    location: Optional[str] = None
-    salary_min: Optional[int] = None
-    salary_max: Optional[int] = None
-    job_description: Optional[str] = None
+
+    company: str | None = None
+    position: str | None = None
+    location: str | None = None
+    salary_min: int | None = None
+    salary_max: int | None = None
+    job_description: str | None = None

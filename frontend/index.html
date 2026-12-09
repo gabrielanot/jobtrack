@@ -321,6 +321,11 @@
         .status-interviewing { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
         .status-offer { background: rgba(16, 185, 129, 0.2); color: #34d399; }
         .status-rejected { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .status-screening { background: rgba(6, 182, 212, 0.2); color: #22d3ee; }
+        .status-accepted { background: rgba(34, 197, 94, 0.3); color: #4ade80; }
+        .status-declined { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
+        .status-withdrawn { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .status-ghosted { background: rgba(100, 116, 139, 0.3); color: #94a3b8; }
 
         /* Inline Status Select */
         .status-select {
@@ -353,6 +358,11 @@
         .status-select.status-interviewing { background-color: rgba(139, 92, 246, 0.2); color: #a78bfa; }
         .status-select.status-offer { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
         .status-select.status-rejected { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .status-select.status-screening { background-color: rgba(6, 182, 212, 0.2); color: #22d3ee; }
+        .status-select.status-accepted { background-color: rgba(34, 197, 94, 0.3); color: #4ade80; }
+        .status-select.status-declined { background-color: rgba(249, 115, 22, 0.2); color: #fb923c; }
+        .status-select.status-withdrawn { background-color: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .status-select.status-ghosted { background-color: rgba(100, 116, 139, 0.3); color: #94a3b8; }
 
         .status-select option {
             background: var(--bg-card);
@@ -814,6 +824,75 @@
             gap: 8px;
         }
 
+        /* Job details: interviews and contacts */
+        .detail-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 16px;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .detail-section {
+            margin-top: 28px;
+        }
+
+        .detail-section h4 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .detail-list th, .detail-list td {
+            padding: 10px 12px;
+            font-size: 14px;
+        }
+
+        .detail-list .empty-state {
+            padding: 20px;
+        }
+
+        .inline-form {
+            display: grid;
+            gap: 8px;
+            align-items: center;
+            margin-top: 12px;
+        }
+
+        .inline-form.interview-form { grid-template-columns: 1.3fr 1fr 1.6fr auto; }
+        .inline-form.contact-form { grid-template-columns: repeat(4, 1fr) auto; }
+
+        .inline-form .form-input, .inline-form .form-select {
+            padding: 8px 12px;
+            font-size: 13px;
+        }
+
+        .timeline {
+            list-style: none;
+        }
+
+        .timeline li {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-left: 2px solid var(--border-color);
+            font-size: 14px;
+        }
+
+        .timeline-date {
+            min-width: 170px;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        .status-select.outcome-pending { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+        .status-select.outcome-passed { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .status-select.outcome-failed { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
+        .status-select.outcome-cancelled { background-color: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+
         /* Responsive */
         @media (max-width: 768px) {
             .sidebar {
@@ -824,7 +903,7 @@
             .main-content {
                 margin-left: 0;
             }
-            .form-row {
+            .form-row, .inline-form.interview-form, .inline-form.contact-form {
                 grid-template-columns: 1fr;
             }
             .tone-options {
@@ -969,6 +1048,48 @@
 
                 <div class="card">
                     <div class="card-header">
+                        <h3 class="card-title">Upcoming Interviews</h3>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>When</th>
+                                    <th>Company</th>
+                                    <th>Position</th>
+                                    <th>Type</th>
+                                </tr>
+                            </thead>
+                            <tbody id="upcoming-interviews">
+                                <tr>
+                                    <td colspan="4" class="empty-state">No upcoming interviews</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">Application Funnel</h3>
+                    </div>
+                    <p class="form-hint" style="margin-bottom: 12px;">How many applications ever reached each step, including ones that have since closed.</p>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Step</th>
+                                    <th>Applications</th>
+                                    <th>From previous step</th>
+                                </tr>
+                            </thead>
+                            <tbody id="funnel-steps"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
                         <h3 class="card-title">Recent Applications</h3>
                         <button class="btn btn-secondary btn-sm" onclick="navigateTo('jobs')">View All</button>
                     </div>
@@ -1017,14 +1138,15 @@
                                     <th>Location</th>
                                     <th>Salary</th>
                                     <th>Status</th>
+                                    <th>Applied</th>
                                     <th>Has JD</th>
-                                    <th>Date</th>
+                                    <th>Added</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="jobs-list">
                                 <tr>
-                                    <td colspan="8" class="empty-state">No jobs added yet</td>
+                                    <td colspan="9" class="empty-state">No jobs added yet</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1278,13 +1400,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Status</label>
-                        <select class="form-select" id="job-status">
-                            <option value="wishlist">Wishlist</option>
-                            <option value="applied">Applied</option>
-                            <option value="interviewing">Interviewing</option>
-                            <option value="offer">Offer</option>
-                            <option value="rejected">Rejected</option>
-                        </select>
+                        <select class="form-select" id="job-status"></select>
                     </div>
                 </div>
                 <div class="form-row">
@@ -1302,6 +1418,11 @@
                     <input type="url" class="form-input" id="job-url" placeholder="https://...">
                 </div>
                 <div class="form-group">
+                    <label class="form-label" for="job-date-applied">Date Applied</label>
+                    <input type="date" class="form-input" id="job-date-applied">
+                    <p class="form-hint">Filled in automatically when the status leaves Wishlist. Set it here to backdate an application.</p>
+                </div>
+                <div class="form-group">
                     <label class="form-label">Job Description</label>
                     <textarea class="form-textarea" id="job-description" rows="6" placeholder="Paste the full job description here... This will be used for ATS analysis and cover letter generation."></textarea>
                     <p class="form-hint">💡 Saving the job description lets you use it later in ATS Analyzer and Cover Letter Generator</p>
@@ -1314,6 +1435,80 @@
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeModal('job-modal')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveJob()" id="save-job-btn">Save Job</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Job Details Modal -->
+    <div class="modal-overlay" id="details-modal">
+        <div class="modal" style="max-width: 860px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="details-title">Job Details</h3>
+                <button class="modal-close" onclick="closeModal('details-modal')">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="detail-meta" id="details-meta"></div>
+
+                <div class="detail-section">
+                    <h4>Interviews</h4>
+                    <div class="table-container">
+                        <table class="detail-list">
+                            <thead>
+                                <tr>
+                                    <th>When</th>
+                                    <th>Type</th>
+                                    <th>Outcome</th>
+                                    <th>Notes</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="details-interviews"></tbody>
+                        </table>
+                    </div>
+                    <div class="inline-form interview-form">
+                        <input type="datetime-local" class="form-input" id="interview-date" aria-label="Interview date and time">
+                        <select class="form-select" id="interview-type" aria-label="Interview type"></select>
+                        <input type="text" class="form-input" id="interview-notes" placeholder="Notes (optional)" aria-label="Interview notes">
+                        <button class="btn btn-primary btn-sm" onclick="addInterview()">Add</button>
+                    </div>
+                </div>
+
+                <div class="detail-section">
+                    <h4>Status Timeline</h4>
+                    <ul class="timeline" id="details-timeline"></ul>
+                </div>
+
+                <div class="detail-section">
+                    <h4>Contacts</h4>
+                    <div class="table-container">
+                        <table class="detail-list">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Role</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="details-contacts"></tbody>
+                        </table>
+                    </div>
+                    <div class="inline-form contact-form">
+                        <input type="text" class="form-input" id="contact-name" placeholder="Name *" aria-label="Contact name">
+                        <input type="text" class="form-input" id="contact-role" placeholder="Role, e.g. Recruiter" aria-label="Contact role">
+                        <input type="email" class="form-input" id="contact-email" placeholder="Email" aria-label="Contact email">
+                        <input type="tel" class="form-input" id="contact-phone" placeholder="Phone" aria-label="Contact phone">
+                        <button class="btn btn-primary btn-sm" onclick="addContact()">Add</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="closeModal('details-modal')">Close</button>
             </div>
         </div>
     </div>
@@ -1347,14 +1542,41 @@
         let currentFilter = 'all';
         let jobsCache = [];
         let resumesCache = [];
+        // Allowed values and labels for enumerated fields, served by the API.
+        let meta = { stages: [], interview_types: [], interview_outcomes: [] };
+        let detailsJobId = null;
+        let loadedDateApplied = '';
 
         // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadMeta();
             loadDashboard();
             initToneOptions();
             initDragDrop();
             initModalClose();
         });
+
+        // API helper: JSON in, JSON out, errors carry the server's message
+        async function api(path, method = 'GET', body) {
+            const response = await fetch(`${API_URL}${path}`, {
+                method,
+                headers: body ? { 'Content-Type': 'application/json' } : undefined,
+                body: body ? JSON.stringify(body) : undefined
+            });
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                throw new Error(typeof error.detail === 'string' ? error.detail : 'Request failed');
+            }
+            return response.status === 204 ? null : response.json();
+        }
+
+        async function loadMeta() {
+            try {
+                meta = await api('/api/meta');
+            } catch (error) {
+                console.error('Error loading reference data:', error);
+            }
+        }
 
         // Navigation
         function navigateTo(page) {
@@ -1517,13 +1739,14 @@
         // Dashboard
         async function loadDashboard() {
             try {
-                const [statsRes, jobsRes] = await Promise.all([
-                    fetch(`${API_URL}/api/stats`),
-                    fetch(`${API_URL}/api/jobs`)
+                const [stats, jobs, interviews] = await Promise.all([
+                    api('/api/stats'),
+                    api('/api/jobs'),
+                    api(`/api/interviews?scheduled_from=${localIsoNow()}`)
                 ]);
-                
-                const stats = await statsRes.json();
-                const jobs = await jobsRes.json();
+
+                renderUpcomingInterviews(interviews);
+                renderFunnel(stats.funnel || []);
                 
                 document.getElementById('stat-total').textContent = stats.total_jobs || 0;
                 document.getElementById('stat-applied').textContent = stats.by_status?.applied || 0;
@@ -1540,7 +1763,7 @@
                         <tr>
                             <td>${escapeHtml(job.company)}</td>
                             <td>${escapeHtml(job.position)}</td>
-                            <td><span class="status-badge status-${job.status}">${job.status}</span></td>
+                            <td>${stageBadge(job.status)}</td>
                             <td>${formatDate(job.date_added)}</td>
                         </tr>
                     `).join('');
@@ -1548,6 +1771,35 @@
             } catch (error) {
                 console.error('Error loading dashboard:', error);
             }
+        }
+
+        function renderUpcomingInterviews(interviews) {
+            const upcoming = interviews.filter(interview => interview.outcome === 'pending').slice(0, 5);
+            const tbody = document.getElementById('upcoming-interviews');
+
+            if (upcoming.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No upcoming interviews</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = upcoming.map(interview => `
+                <tr>
+                    <td>${formatDateTime(interview.interview_date)}</td>
+                    <td>${escapeHtml(interview.company)}</td>
+                    <td>${escapeHtml(interview.position)}</td>
+                    <td>${escapeHtml(labelFor(meta.interview_types, interview.interview_type))}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderFunnel(steps) {
+            document.getElementById('funnel-steps').innerHTML = steps.map(step => `
+                <tr>
+                    <td>${escapeHtml(step.label)}</td>
+                    <td>${step.count}</td>
+                    <td>${step.conversion === null ? '-' : `${Math.round(step.conversion * 100)}%`}</td>
+                </tr>
+            `).join('');
         }
 
         // Jobs
@@ -1559,7 +1811,7 @@
                 const tbody = document.getElementById('jobs-list');
                 
                 if (jobs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No jobs added yet</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No jobs added yet</td></tr>';
                     return;
                 }
                 
@@ -1570,17 +1822,15 @@
                         <td>${escapeHtml(job.location || '-')}</td>
                         <td>${job.salary_min ? `$${job.salary_min.toLocaleString()}` : '-'}${job.salary_max ? ` - $${job.salary_max.toLocaleString()}` : ''}</td>
                         <td>
-                            <select class="status-select status-${job.status}" onchange="updateJobStatus(${job.id}, this.value)" data-job-id="${job.id}">
-                                <option value="wishlist" ${job.status === 'wishlist' ? 'selected' : ''}>Wishlist</option>
-                                <option value="applied" ${job.status === 'applied' ? 'selected' : ''}>Applied</option>
-                                <option value="interviewing" ${job.status === 'interviewing' ? 'selected' : ''}>Interviewing</option>
-                                <option value="offer" ${job.status === 'offer' ? 'selected' : ''}>Offer</option>
-                                <option value="rejected" ${job.status === 'rejected' ? 'selected' : ''}>Rejected</option>
+                            <select class="status-select status-${cssToken(job.status)}" aria-label="Status" onchange="updateJobStatus(${job.id}, this.value)" data-job-id="${job.id}">
+                                ${stageOptions(job.status)}
                             </select>
                         </td>
+                        <td>${formatDate(job.date_applied)}</td>
                         <td>${job.job_description ? '✅' : '❌'}</td>
                         <td>${formatDate(job.date_added)}</td>
                         <td class="actions-cell">
+                            <button class="btn btn-primary btn-sm" onclick="openJobDetails(${job.id})">Details</button>
                             <button class="btn btn-secondary btn-sm" onclick="editJob(${job.id})">Edit</button>
                             <button class="btn btn-danger btn-sm" onclick="deleteJob(${job.id})">Delete</button>
                         </td>
@@ -1601,10 +1851,11 @@
             document.getElementById('job-url').value = '';
             document.getElementById('job-salary-min').value = '';
             document.getElementById('job-salary-max').value = '';
-            document.getElementById('job-status').value = 'wishlist';
+            document.getElementById('job-status').innerHTML = stageOptions('wishlist');
             document.getElementById('job-notes').value = '';
             document.getElementById('job-description').value = '';
             document.getElementById('job-import-url').value = '';
+            setDateApplied('');
             openModal('job-modal');
         }
 
@@ -1677,6 +1928,18 @@
                 job_description: document.getElementById('job-description').value.trim() || null
             };
 
+            // A status saved before the list was validated cannot be re-sent; leave it untouched
+            if (!isKnownStage(jobData.status)) {
+                delete jobData.status;
+            }
+
+            // Send the applied date only when the user changed it, so the
+            // server can still fill it in when the status leaves Wishlist.
+            const dateApplied = document.getElementById('job-date-applied').value;
+            if (dateApplied !== loadedDateApplied) {
+                jobData.date_applied = dateApplied || null;
+            }
+
             try {
                 const url = id ? `${API_URL}/api/jobs/${id}` : `${API_URL}/api/jobs`;
                 const method = id ? 'PUT' : 'POST';
@@ -1699,6 +1962,11 @@
             }
         }
 
+        function setDateApplied(value) {
+            loadedDateApplied = value;
+            document.getElementById('job-date-applied').value = value;
+        }
+
         async function editJob(id) {
             try {
                 const response = await fetch(`${API_URL}/api/jobs/${id}`);
@@ -1712,10 +1980,11 @@
                 document.getElementById('job-url').value = job.job_url || '';
                 document.getElementById('job-salary-min').value = job.salary_min || '';
                 document.getElementById('job-salary-max').value = job.salary_max || '';
-                document.getElementById('job-status').value = job.status || 'wishlist';
+                document.getElementById('job-status').innerHTML = stageOptions(job.status);
                 document.getElementById('job-notes').value = job.notes || '';
                 document.getElementById('job-description').value = job.job_description || '';
-                
+                setDateApplied(job.date_applied || '');
+
                 openModal('job-modal');
             } catch (error) {
                 console.error('Error loading job:', error);
@@ -1738,9 +2007,6 @@
         }
 
         async function updateJobStatus(jobId, newStatus) {
-            const selectElement = document.querySelector(`select[data-job-id="${jobId}"]`);
-            const originalClass = selectElement.className;
-            
             try {
                 const response = await fetch(`${API_URL}/api/jobs/${jobId}`, {
                     method: 'PUT',
@@ -1750,12 +2016,10 @@
 
                 if (!response.ok) throw new Error('Failed to update status');
 
-                // Update the select styling to match new status
-                selectElement.className = `status-select status-${newStatus}`;
-                
-                showToast(`Status updated to ${newStatus}`, 'success');
-                
-                // Refresh dashboard stats
+                showToast(`Status updated to ${labelFor(meta.stages, newStatus)}`, 'success');
+
+                // Re-render the row (styling, applied date) and the dashboard stats
+                loadJobs();
                 loadDashboard();
             } catch (error) {
                 console.error('Error updating status:', error);
@@ -1763,6 +2027,142 @@
                 // Revert the select to original value
                 loadJobs();
             }
+        }
+
+        // Job details: interviews and contacts
+        async function openJobDetails(jobId) {
+            try {
+                const job = await api(`/api/jobs/${jobId}`);
+                detailsJobId = jobId;
+
+                document.getElementById('details-title').textContent = `${job.company} - ${job.position}`;
+                document.getElementById('details-meta').innerHTML = `
+                    ${stageBadge(job.status)}
+                    <span>Added ${formatDate(job.date_added)}</span>
+                    <span>${job.date_applied ? `Applied ${formatDate(job.date_applied)}` : 'Not applied yet'}</span>
+                `;
+                document.getElementById('interview-type').innerHTML = optionTags(meta.interview_types);
+                clearInputs(['interview-date', 'interview-notes', 'contact-name', 'contact-role', 'contact-email', 'contact-phone']);
+
+                await Promise.all([loadInterviews(), loadContacts(), loadTimeline()]);
+                openModal('details-modal');
+            } catch (error) {
+                console.error('Error loading job details:', error);
+                showToast('Failed to load job details', 'error');
+            }
+        }
+
+        async function loadInterviews() {
+            const interviews = await api(`/api/jobs/${detailsJobId}/interviews`);
+            const tbody = document.getElementById('details-interviews');
+
+            if (interviews.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No interviews logged yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = interviews.map(interview => `
+                <tr>
+                    <td>${formatDateTime(interview.interview_date)}</td>
+                    <td>${escapeHtml(labelFor(meta.interview_types, interview.interview_type))}</td>
+                    <td>
+                        <select class="status-select outcome-${cssToken(interview.outcome)}" aria-label="Interview outcome" onchange="updateInterviewOutcome(${interview.id}, this.value)">
+                            ${optionTags(meta.interview_outcomes, interview.outcome)}
+                        </select>
+                    </td>
+                    <td>${escapeHtml(interview.notes || '-')}</td>
+                    <td><button class="btn btn-danger btn-sm" onclick="deleteInterview(${interview.id})">Delete</button></td>
+                </tr>
+            `).join('');
+        }
+
+        async function addInterview() {
+            const interviewDate = document.getElementById('interview-date').value;
+            if (!interviewDate) {
+                showToast('Please choose the interview date and time', 'error');
+                return;
+            }
+
+            await changeDetails(loadInterviews, 'Interview added', () => api(`/api/jobs/${detailsJobId}/interviews`, 'POST', {
+                interview_date: interviewDate,
+                interview_type: document.getElementById('interview-type').value,
+                notes: document.getElementById('interview-notes').value.trim() || null
+            }));
+            clearInputs(['interview-date', 'interview-notes']);
+        }
+
+        function updateInterviewOutcome(interviewId, outcome) {
+            return changeDetails(loadInterviews, 'Outcome updated', () => api(`/api/interviews/${interviewId}`, 'PUT', { outcome }));
+        }
+
+        function deleteInterview(interviewId) {
+            if (!confirm('Delete this interview?')) return;
+            return changeDetails(loadInterviews, 'Interview deleted', () => api(`/api/interviews/${interviewId}`, 'DELETE'));
+        }
+
+        async function loadTimeline() {
+            const history = await api(`/api/jobs/${detailsJobId}/history`);
+            document.getElementById('details-timeline').innerHTML = history.map(change => `
+                <li>
+                    <span class="timeline-date">${formatDateTime(change.changed_at)}</span>
+                    ${change.from_status ? `${stageBadge(change.from_status)} <span>→</span>` : ''}
+                    ${stageBadge(change.to_status)}
+                </li>
+            `).join('');
+        }
+
+        async function loadContacts() {
+            const contacts = await api(`/api/jobs/${detailsJobId}/contacts`);
+            const tbody = document.getElementById('details-contacts');
+
+            if (contacts.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No contacts added yet</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = contacts.map(contact => `
+                <tr>
+                    <td><strong>${escapeHtml(contact.name)}</strong></td>
+                    <td>${escapeHtml(contact.role || '-')}</td>
+                    <td>${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" style="color: var(--accent-secondary);">${escapeHtml(contact.email)}</a>` : '-'}</td>
+                    <td>${escapeHtml(contact.phone || '-')}</td>
+                    <td><button class="btn btn-danger btn-sm" onclick="deleteContact(${contact.id})">Delete</button></td>
+                </tr>
+            `).join('');
+        }
+
+        async function addContact() {
+            const name = document.getElementById('contact-name').value.trim();
+            if (!name) {
+                showToast('Contact name is required', 'error');
+                return;
+            }
+
+            await changeDetails(loadContacts, 'Contact added', () => api(`/api/jobs/${detailsJobId}/contacts`, 'POST', {
+                name,
+                role: document.getElementById('contact-role').value.trim() || null,
+                email: document.getElementById('contact-email').value.trim() || null,
+                phone: document.getElementById('contact-phone').value.trim() || null
+            }));
+            clearInputs(['contact-name', 'contact-role', 'contact-email', 'contact-phone']);
+        }
+
+        function deleteContact(contactId) {
+            if (!confirm('Delete this contact?')) return;
+            return changeDetails(loadContacts, 'Contact deleted', () => api(`/api/contacts/${contactId}`, 'DELETE'));
+        }
+
+        // Run a change from the details modal, then refresh the affected list and the dashboard
+        async function changeDetails(reload, successMessage, request) {
+            try {
+                await request();
+                showToast(successMessage, 'success');
+                loadDashboard();
+            } catch (error) {
+                console.error('Error updating job details:', error);
+                showToast(error.message || 'Something went wrong', 'error');
+            }
+            await reload();
         }
 
         // Resumes
@@ -1901,22 +2301,14 @@
             btn.innerHTML = '<div class="spinner"></div> Analyzing...';
 
             try {
-                const response = await fetch(`${API_URL}/api/analyze-ats`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        resume_text: resume,
-                        job_description: jobDesc
-                    })
+                const result = await api('/api/analyze-ats', 'POST', {
+                    resume_text: resume,
+                    job_description: jobDesc
                 });
-
-                if (!response.ok) throw new Error('Analysis failed');
-
-                const result = await response.json();
                 displayATSResults(result);
             } catch (error) {
                 console.error('Error:', error);
-                showToast('ATS analysis failed', 'error');
+                showToast(`ATS analysis failed: ${error.message}`, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1974,25 +2366,17 @@
             btn.innerHTML = '<div class="spinner"></div> Generating...';
 
             try {
-                const response = await fetch(`${API_URL}/api/generate-cover-letter`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        resume_text: resume,
-                        job_description: jobDesc,
-                        company_name: company,
-                        tone: tone
-                    })
+                const result = await api('/api/generate-cover-letter', 'POST', {
+                    resume_text: resume,
+                    job_description: jobDesc,
+                    company_name: company,
+                    tone: tone
                 });
-
-                if (!response.ok) throw new Error('Generation failed');
-
-                const result = await response.json();
                 document.getElementById('cl-results').style.display = 'block';
                 document.getElementById('cl-preview').textContent = result.cover_letter;
             } catch (error) {
                 console.error('Error:', error);
-                showToast('Cover letter generation failed', 'error');
+                showToast(`Cover letter generation failed: ${error.message}`, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -2068,16 +2452,69 @@
         }
 
         // Utilities
+        // Safe for both element text and quoted attribute values
         function escapeHtml(text) {
             if (!text) return '';
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
+            const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+            return String(text).replace(/[&<>"']/g, char => entities[char]);
+        }
+
+        // Reduce a stored value to characters that are safe inside a class name
+        function cssToken(value) {
+            return String(value || '').replace(/[^a-z0-9_-]/gi, '');
+        }
+
+        function optionTags(options, selected) {
+            return options.map(option => `
+                <option value="${escapeHtml(option.value)}" ${option.value === selected ? 'selected' : ''}>${escapeHtml(option.label)}</option>
+            `).join('');
+        }
+
+        function isKnownStage(value) {
+            return meta.stages.some(stage => stage.value === value);
+        }
+
+        // Stage options, plus the job's current status when it predates the validated list
+        function stageOptions(current) {
+            const legacy = current && !isKnownStage(current)
+                ? `<option value="${escapeHtml(current)}" selected disabled>${escapeHtml(current)}</option>`
+                : '';
+            return legacy + optionTags(meta.stages, current);
+        }
+
+        function stageBadge(status) {
+            return `<span class="status-badge status-${cssToken(status)}">${escapeHtml(labelFor(meta.stages, status))}</span>`;
+        }
+
+        function labelFor(options, value) {
+            const match = options.find(option => option.value === value);
+            return match ? match.label : value;
+        }
+
+        function clearInputs(ids) {
+            ids.forEach(id => { document.getElementById(id).value = ''; });
+        }
+
+        // Dates without a time are calendar days: parse them as local, not UTC,
+        // so they never show as the previous day west of Greenwich.
+        function parseDate(dateStr) {
+            return new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T00:00:00` : dateStr);
         }
 
         function formatDate(dateStr) {
             if (!dateStr) return '-';
-            return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            return parseDate(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        function formatDateTime(dateStr) {
+            if (!dateStr) return '-';
+            return parseDate(dateStr).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+        }
+
+        // The current local time as a timezone-less ISO string, matching how interview times are stored
+        function localIsoNow() {
+            const now = new Date();
+            return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
         }
     </script>
 </body>

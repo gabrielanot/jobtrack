@@ -1,7 +1,7 @@
 import sqlite3
 
 # Connect to your database
-conn = sqlite3.connect('jobtrack.db')
+conn = sqlite3.connect("jobtrack.db")
 cursor = conn.cursor()
 
 # 1. Count total jobs
@@ -32,8 +32,8 @@ for status, count in by_status:
 
 # 5. Find most recent jobs (last 7 days)
 cursor.execute("""
-    SELECT company, position, date_added 
-    FROM jobs 
+    SELECT company, position, date_added
+    FROM jobs
     WHERE date_added >= date('now', '-7 days')
     ORDER BY date_added DESC
 """)
@@ -44,10 +44,10 @@ for job in recent:
 
 # 6. Average salary by status
 cursor.execute("""
-    SELECT status, 
-           AVG(salary_min) as avg_min, 
+    SELECT status,
+           AVG(salary_min) as avg_min,
            AVG(salary_max) as avg_max
-    FROM jobs 
+    FROM jobs
     WHERE salary_min IS NOT NULL
     GROUP BY status
 """)
@@ -67,7 +67,7 @@ for job in tech_giants:
 # CHALLENGE 2: Jobs with salary range over $50k
 print("\n=== CHALLENGE 2: Jobs with wide salary range (>$50k) ===")
 cursor.execute("""
-    SELECT company, position, salary_min, salary_max, 
+    SELECT company, position, salary_min, salary_max,
            (salary_max - salary_min) as range
     FROM jobs
     WHERE (salary_max - salary_min) > 50000

@@ -15,6 +15,23 @@ build-backend = "setuptools.build_meta"
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# Explicit rule set so a ruff upgrade cannot change what CI enforces.
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # import sorting
+    "UP",     # modern Python syntax
+    "B",      # likely bugs
+    "BLE",    # blind except
+    "SIM",    # simplifications
+    "RET",    # return consistency
+    "PIE",    # misc. cleanups
+    "ASYNC",  # blocking calls in async code
+    "RUF",    # ruff-specific
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]

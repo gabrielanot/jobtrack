@@ -1,15 +1,31 @@
+"""Shared pytest fixtures."""
+
 import pytest
-from backend.app.database import Database
+from fastapi.testclient import TestClient
+
+from backend.app.database import Database, db
+from backend.app.main import app
 
 
 @pytest.fixture
-def test_db():
-    """Create an in-memory test database"""
-    db = Database(":memory:")
-    db.initialize_schema()
-    conn = db.connect()
-    yield conn
-    db.close()
+def test_db(tmp_path):
+    """A fresh, initialized database backed by a temporary file."""
+    database = Database(str(tmp_path / "test.db"))
+    database.initialize_schema()
+    return database
 
 
-# Note: CI installs the package (pip install -e .), so no sys.path hacks are required.
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """API test client wired to a temporary database."""
+    monkeypatch.setattr(db, "db_path", str(tmp_path / "api.db"))
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def job_id(client):
+    """The id of a freshly created job."""
+    response = client.post("/api/jobs", json={"company": "Acme", "position": "Engineer"})
+    return response.json()["id"]
