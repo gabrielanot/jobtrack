@@ -21,7 +21,7 @@ setup_api_key() {
     echo "generate cover letters and import job postings."
     echo ""
     echo "Get your API key at:"
-    echo "  https://console.anthropic.com/settings/keys"
+    echo "  https://platform.claude.com/settings/keys"
     echo ""
     echo "Job tracking works without a key; only the AI"
     echo "features need one."
@@ -75,20 +75,46 @@ if ! command -v python3 &> /dev/null; then
     exit 1
 fi
 python3 --version
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+    echo ""
+    echo "[ERROR] JobTrack needs Python 3.11 or newer."
+    echo ""
+    echo "Install a newer version from https://www.python.org/downloads/"
+    echo "  macOS: brew install python3"
+    echo ""
+    exit 1
+fi
 echo "[OK] Python found!"
 
-# Install dependencies if needed
-if [ ! -f ".deps_installed" ]; then
+# Keep JobTrack's packages in a private environment (.venv) instead of
+# installing them system-wide, which recent macOS and Linux Pythons refuse.
+VENV_DIR=".venv"
+PYTHON="$VENV_DIR/bin/python"
+if [ ! -x "$PYTHON" ]; then
+    echo ""
+    echo "[SETUP] Creating a private Python environment in $VENV_DIR ..."
+    if ! python3 -m venv "$VENV_DIR"; then
+        echo ""
+        echo "[ERROR] Could not create the Python environment."
+        echo ""
+        echo "  Ubuntu/Debian: sudo apt install python3-venv"
+        echo ""
+        exit 1
+    fi
+fi
+
+# Install dependencies on first run and whenever requirements.txt changes
+DEPS_MARKER="$VENV_DIR/.deps_installed"
+if [ ! -f "$DEPS_MARKER" ] || [ requirements.txt -nt "$DEPS_MARKER" ]; then
     echo ""
     echo "[SETUP] Installing dependencies - this may take a minute..."
-    pip3 install -r requirements.txt
-    if [ $? -ne 0 ]; then
+    if ! "$PYTHON" -m pip install -r requirements.txt; then
         echo ""
         echo "[ERROR] Failed to install dependencies."
         echo ""
         exit 1
     fi
-    touch .deps_installed
+    touch "$DEPS_MARKER"
     echo ""
     echo "[OK] Dependencies installed!"
 fi
@@ -106,7 +132,7 @@ echo "=========================================="
 echo ""
 
 # Start the server
-python3 -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+"$PYTHON" -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
 
 echo ""
 echo "Server stopped."

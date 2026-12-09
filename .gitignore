@@ -2,6 +2,7 @@
 .env
 .venv/
 venv/
+.deps_installed
 
 # Python
 __pycache__/
