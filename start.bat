@@ -82,21 +82,48 @@ if errorlevel 1 (
     exit /b 1
 )
 python --version
+python -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [ERROR] JobTrack needs Python 3.11 or newer.
+    echo         Install a newer version from https://www.python.org/downloads/
+    echo.
+    pause
+    exit /b 1
+)
 echo [OK] Python found!
 
-:: Install dependencies if needed
-if not exist ".deps_installed" (
+:: Keep JobTrack's packages in a private environment (.venv) instead of the
+:: system Python, where they could clash with other programs or need admin rights.
+set "VENV_PY=.venv\Scripts\python.exe"
+if not exist "%VENV_PY%" (
     echo.
-    echo [SETUP] Installing dependencies - this may take a minute...
-    pip install -r requirements.txt
+    echo [SETUP] Creating a private Python environment in .venv ...
+    python -m venv .venv
     if errorlevel 1 (
         echo.
-        echo [ERROR] Failed to install dependencies.
+        echo [ERROR] Could not create the Python environment.
         echo.
         pause
         exit /b 1
     )
-    echo. > .deps_installed
+)
+
+:: Install dependencies on first run and whenever requirements.txt changes
+fc /b requirements.txt .venv\requirements.installed >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [SETUP] Installing dependencies - this may take a minute...
+    "%VENV_PY%" -m pip install -r requirements.txt
+    if errorlevel 1 (
+        echo.
+        echo [ERROR] Failed to install dependencies.
+        echo         Delete the .venv folder and run start.bat again.
+        echo.
+        pause
+        exit /b 1
+    )
+    copy /y requirements.txt .venv\requirements.installed >nul
     echo.
     echo [OK] Dependencies installed!
 )
@@ -113,7 +140,7 @@ echo ==========================================
 echo.
 
 :: Start the server
-python -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+"%VENV_PY%" -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
 
 :: If we get here, the server stopped or crashed
 echo.

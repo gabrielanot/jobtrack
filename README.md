@@ -48,7 +48,7 @@ The launcher scripts are the simplest way to run JobTrack. If you already use Do
 4. Paste your API key when asked, or press Enter to skip it
 5. Open http://localhost:8000 in your browser
 
-The first start takes a minute while it installs what JobTrack needs. On Mac/Linux this goes into a `.venv` folder inside the project, so nothing is installed system-wide.
+The first start takes a minute while it installs what JobTrack needs into a `.venv` folder inside the project. Nothing is installed into your system Python, so it works however old your other Python packages are, and needs no administrator rights.
 
 Keep the terminal window open while you use JobTrack. To stop it, press Ctrl+C in that window or close it. To add an API key later, run the launcher again and paste it when asked. To change a saved key, edit the `.env` file in the project folder, or run `bash start.sh setup` on Mac/Linux.
 
@@ -175,7 +175,7 @@ Job tracking and resume storage work offline. AI features (ATS analysis, cover l
 ### Something's not working!
 1. Make sure Python 3.11 or newer is installed: open a terminal/command prompt and type `python --version` (`python3 --version` on Mac/Linux)
 2. If the AI features fail, check your API key is correct in the `.env` file
-3. On Mac/Linux, if installing fails, delete the `.venv` folder and run `bash start.sh` again
+3. If installing fails, delete the `.venv` folder inside the project and start the launcher again
 4. As a last resort, delete the database file and restart. **This erases all your data.** The file is `jobtrack.db` in the project folder, or `data/jobtrack.db` when running with Docker
 5. [Report a bug](https://github.com/gabrielanot/jobtrack/issues)
 
