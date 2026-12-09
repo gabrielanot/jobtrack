@@ -19,50 +19,42 @@ Track job applications, analyze your resume against job descriptions, and genera
 
 ## 🚀 Quick Start
 
-### Windows
-```
-Double-click start.bat
-```
-### Run on Your Computer
+The launcher scripts are the simplest way to run JobTrack. If you already use Docker, see [Run with Docker](#run-with-docker) instead.
 
-#### What You'll Need
+### What You'll Need
 
 1. **Python** (version 3.11 or newer)
    - Download from: https://www.python.org/downloads/
-   - ⚠️ During installation, check ✅ **"Add Python to PATH"**
+   - ⚠️ On Windows, check ✅ **"Add Python to PATH"** during installation
 
-2. **Anthropic API Key** (for AI features)
-   - Sign up at: https://console.anthropic.com/
-   - Create an API key (they offer free credits to start)
+2. **Anthropic API key** (optional)
+   - Only the AI features need it: ATS analysis, cover letters and URL import. Job tracking, interviews and contacts work without one.
+   - Create a key at: https://platform.claude.com/settings/keys
+   - Usage is billed by Anthropic; see [Do I need to pay for the AI?](#do-i-need-to-pay-for-the-ai)
 
-#### Step-by-Step Setup
+### Run on Your Computer
 
 **Windows:**
 1. Download this project (green "Code" button → "Download ZIP")
 2. Extract the ZIP file to a folder
 3. Double-click `start.bat`
-4. Enter your API key when asked (first time only)
+4. Paste your API key when asked, or press Enter to skip it
 5. Open http://localhost:8000 in your browser
 
 **Mac/Linux:**
-1. Download this project
+1. Download this project (green "Code" button → "Download ZIP") and extract it
 2. Open Terminal in the project folder
-3. Run: `chmod +x start.sh && ./start.sh`
-4. Enter your API key when asked (first time only), or press Enter to skip and use job tracking without the AI features
+3. Run: `bash start.sh`
+4. Paste your API key when asked, or press Enter to skip it
 5. Open http://localhost:8000 in your browser
 
-To change the key later, run `./start.sh setup`.
+The first start takes a minute while it installs what JobTrack needs. On Mac/Linux this goes into a `.venv` folder inside the project, so nothing is installed system-wide.
+
+Keep the terminal window open while you use JobTrack. To stop it, press Ctrl+C in that window or close it. To add an API key later, run the launcher again and paste it when asked. To change a saved key, edit the `.env` file in the project folder, or run `bash start.sh setup` on Mac/Linux.
 
 ### Run with Docker
 
-This is the recommended way to run JobTrack if you have Docker installed, as it simplifies setup and dependency management.
-
-#### Prerequisites
-
-1.  **Docker Desktop**
-    -   Download and install from: https://www.docker.com/products/docker-desktop/
-
-#### Step-by-Step Setup
+Use this if you already have [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed; you then don't need Python.
 
 1.  **Clone the repository**
     ```bash
@@ -71,27 +63,34 @@ This is the recommended way to run JobTrack if you have Docker installed, as it 
     ```
 
 2.  **Create a `.env` file**
-    In the root of the project, create a file named `.env` and add your Anthropic API key to it:
+    In the root of the project, create a file named `.env`. To use the AI features, add your Anthropic API key to it:
     ```
     ANTHROPIC_API_KEY=your-api-key-here
     ```
-    You can get one at: https://console.anthropic.com/ (free credits available).
+    The file must exist, but it can be left empty if you only want job tracking.
 
 3.  **Build and run the application**
-    From the project root directory, run the following command to build the Docker image and start the container in detached mode:
     ```bash
     docker-compose up --build -d
     ```
 
-4.  **Access the application**
-    Once the container is running, open your web browser and go to:
-    ```
-    http://localhost:8000
-    ```
+4.  **Open** http://localhost:8000 in your browser
+
+To stop it, run `docker-compose down`.
 
 ---
 
 ## 📖 How to Use
+
+### Your First Job in Five Minutes
+
+1. Click **"Jobs"** in the sidebar, then **"Add Job"**. Only the company and position are required. Click **"Save"**.
+2. When you apply, change the job's status from **Wishlist** to **Applied** using the menu in its row. The **Applied** date fills in by itself.
+3. When you hear back, click **"Details"** on the job. Add the interview (date and type) and the recruiter as a contact.
+4. After the interview, set its outcome in the same **Details** view and move the job's status forward.
+5. Open the **Dashboard** to see your upcoming interviews and how far your applications get.
+
+The sections below cover each part in more detail.
 
 ### Adding Jobs
 
@@ -136,13 +135,36 @@ This is the recommended way to run JobTrack if you have Docker installed, as it 
 
 ---
 
+## 💾 Your Data
+
+Everything you enter is stored in two places inside the project folder:
+
+| What | Where | With Docker |
+|------|-------|-------------|
+| Jobs, interviews, contacts, status history, resume text | `jobtrack.db` | `data/jobtrack.db` |
+| Uploaded resume files | `uploads/resumes/` | `uploads/resumes/` |
+
+Your API key is kept in the `.env` file.
+
+**Back up:** stop JobTrack, then copy `jobtrack.db` and the `uploads` folder somewhere safe.
+
+**Update to a new version:** download the new version into a new folder, copy `jobtrack.db`, the `uploads` folder and `.env` into it, and start it as usual. If you cloned the project with git, run `git pull` instead. The database is upgraded automatically on the next start, so keep a backup of the old folder until you have checked the new one.
+
+**Start over:** stop JobTrack and delete `jobtrack.db`. This erases all your jobs.
+
+---
+
 ## ❓ FAQ
 
 ### Is my data private?
-Yes! Everything runs on your computer. Your resumes and job data are stored locally and never sent anywhere except to the AI for analysis (when you click analyze/generate).
+Everything runs on your computer. Your resumes and job data are stored locally (see [Your Data](#-your-data)) and are only sent to Anthropic's AI when you click analyze, generate or import.
+
+JobTrack has no login, and the launcher scripts make it reachable from other devices on the same network. Use it on a network you trust.
 
 ### Do I need to pay for the AI?
-Anthropic offers free credits when you sign up. For typical job searching, this should last a while. After that, it's pay-as-you-go (usually a few cents per analysis).
+Job tracking is free and needs no account. The AI features use your own Anthropic API key and are billed by Anthropic per use. What each analysis or cover letter costs depends on the model and on how long your resume and the job description are; see [Anthropic's pricing](https://platform.claude.com/docs/en/about-claude/pricing).
+
+To spend less, set `ANTHROPIC_MODEL=claude-sonnet-5-5` in the `.env` file. It costs about half as much per request as the default model.
 
 ### The ATS score seems low - is that bad?
 Not necessarily! The score shows keyword match percentage. Even 60-70% can be good, but the advice is to reach 85%. Focus on the "missing keywords" and suggestions to improve.
@@ -151,10 +173,11 @@ Not necessarily! The score shows keyword match percentage. Even 60-70% can be go
 Job tracking and resume storage work offline. AI features (ATS analysis, cover letter generation) require internet.
 
 ### Something's not working!
-1. Make sure Python is installed: Open terminal/command prompt and type `python --version`
-2. Check your API key is correct in the `.env` file
-3. As a last resort, delete the database file and restart. **This erases all your data.** The file is `jobtrack.db` in the project folder, or `data/jobtrack.db` when running with Docker
-4. [Report a bug](https://github.com/gabrielanot/jobtrack/issues)
+1. Make sure Python 3.11 or newer is installed: open a terminal/command prompt and type `python --version` (`python3 --version` on Mac/Linux)
+2. If the AI features fail, check your API key is correct in the `.env` file
+3. On Mac/Linux, if installing fails, delete the `.venv` folder and run `bash start.sh` again
+4. As a last resort, delete the database file and restart. **This erases all your data.** The file is `jobtrack.db` in the project folder, or `data/jobtrack.db` when running with Docker
+5. [Report a bug](https://github.com/gabrielanot/jobtrack/issues)
 
 ---
 
