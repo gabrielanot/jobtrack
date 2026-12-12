@@ -5,6 +5,7 @@ Main entry point for the API
 
 import logging
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -42,6 +43,39 @@ app = FastAPI(
 # other websites open in the same browser must not read or change the data.
 if ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+# Reading methods change nothing, and without CORS other sites cannot read the reply.
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def is_cross_site(request: Request) -> bool:
+    """
+    Whether the browser sent this request on behalf of another website.
+
+    Without CORS another site cannot read JobTrack's replies, but a browser
+    still lets it send a form or file upload here. Browsers say where a
+    request comes from: Sec-Fetch-Site in current ones, Origin in older ones.
+    Requests without either (curl, scripts, tests) are not from a web page.
+    """
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        # "none": the user opened the URL themselves, e.g. typed or bookmarked it.
+        return fetch_site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if origin is None:
+        return False
+    return origin == "null" or urlparse(origin).netloc != request.headers.get("host")
+
+
+@app.middleware("http")
+async def reject_cross_site_changes(request: Request, call_next):
+    """Refuse any change that another website asks the browser to make."""
+    if request.method not in SAFE_METHODS and is_cross_site(request):
+        return JSONResponse(
+            status_code=403, content={"detail": "Requests from other websites are not allowed."}
+        )
+    return await call_next(request)
+
 
 for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
     app.include_router(module.router)

@@ -2,6 +2,8 @@
 API Tests for JobTrack
 """
 
+import pytest
+
 
 def test_root(client):
     """Test root endpoint"""
@@ -128,3 +130,38 @@ def test_other_websites_cannot_call_the_api(client):
 
     assert "access-control-allow-origin" not in read.headers
     assert "access-control-allow-origin" not in preflight.headers
+
+
+UPLOAD = {"file": ("planted.txt", b"Planted by another website", "text/plain")}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Origin": "https://evil.example"},
+        {"Origin": "null"},
+    ],
+)
+def test_other_websites_cannot_make_changes(client, headers):
+    """A browser lets any site send a file upload here; it must be refused."""
+    response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
+
+    assert response.status_code == 403
+    assert client.get("/api/resumes").json() == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Sec-Fetch-Site": "same-origin", "Origin": "http://testserver"},
+        {"Sec-Fetch-Site": "none"},
+        {"Origin": "http://testserver"},
+    ],
+)
+def test_the_app_itself_can_make_changes(client, headers):
+    response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
+
+    assert response.status_code == 201
