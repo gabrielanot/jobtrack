@@ -1,6 +1,7 @@
 """Resume endpoints."""
 
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile
 
@@ -108,3 +109,18 @@ def get_resume_content(resume_id: int, conn: DbConn):
     """Get the extracted text content of a resume"""
     resume = crud.fetch_or_404(conn, TABLE, resume_id, LABEL)
     return {key: resume[key] for key in ("id", "filename", "content")}
+
+
+@router.delete("/{resume_id}", status_code=204)
+def delete_resume(resume_id: int, conn: DbConn):
+    """Delete a resume and the uploaded file stored for it"""
+    resume = crud.fetch_or_404(conn, TABLE, resume_id, LABEL)
+    with conn:
+        crud.delete_or_404(conn, TABLE, resume_id, LABEL)
+
+    # Only remove files this app stored; a path registered through POST /api/resumes
+    # may point anywhere on disk and is not ours to delete.
+    if resume["file_path"]:
+        stored = Path(resume["file_path"])
+        if stored.parent.resolve() == UPLOAD_DIR.resolve():
+            stored.unlink(missing_ok=True)
