@@ -30,7 +30,9 @@ The desktop app is the easiest way to use JobTrack: no Python, no terminal. It i
    - **Mac:** double-click the zip file to get `JobTrack.app`, drag it into your Applications folder, then double-click it.
 3. The first time, your computer warns you about it. See [the warning on first launch](#the-warning-on-first-launch) below.
 
-JobTrack opens in your web browser, with a small **JobTrack** window beside it. Keep that window open while you use JobTrack; closing it, or clicking **Quit**, stops JobTrack. Opening the app again while it runs brings the page back.
+JobTrack opens in its own window, like any other program. Closing the window quits JobTrack. Opening the app again while it runs brings the window back.
+
+On the first start, a short welcome on the Dashboard walks you through the first steps.
 
 To use the AI features, open **Settings** in JobTrack and paste your Anthropic API key (see [Do I need to pay for the AI?](#do-i-need-to-pay-for-the-ai)).
 
@@ -118,8 +120,8 @@ To stop it, run `docker-compose down`.
 
 1. Click **"Jobs"** in the sidebar, then **"Add Job"**. Only the company and position are required. Click **"Save"**.
 2. When you apply, change the job's status from **Wishlist** to **Applied** using the menu in its row. The **Applied** date fills in by itself.
-3. When you hear back, click **"Details"** on the job. Add the interview (date and type) and the recruiter as a contact.
-4. After the interview, set its outcome in the same **Details** view and move the job's status forward.
+3. When you hear back, click **"Open"** on the job. Add the interview (date and type) and the recruiter as a contact.
+4. After the interview, set its outcome in the same view and move the job's status forward.
 5. Open the **Dashboard** to see your upcoming interviews and how far your applications get.
 
 The sections below cover each part in more detail.
@@ -135,7 +137,7 @@ The sections below cover each part in more detail.
 
 1. In **"Jobs"**, change a job's status as it moves forward: Wishlist → Applied → Screening → Interviewing → Offer → Accepted. Use Declined, Rejected, Withdrawn or Ghosted to close an application.
 2. The **Applied** date is filled in automatically the first time a status shows you have applied. Click **"Edit"** to correct or backdate it.
-3. Click **"Details"** on a job to:
+3. Click **"Open"** on a job to:
    - log each **interview** (date, type, notes) and record its outcome afterwards
    - keep the **contacts** for that job (recruiter, hiring manager, ...)
    - see the **status timeline**: every status change and when it happened
@@ -171,7 +173,7 @@ The sections below cover each part in more detail.
 
 Everything you enter stays on your computer. **Settings** in JobTrack shows exactly where.
 
-**Desktop app:** everything is in one folder. Click **Open data folder** in the JobTrack window to see it.
+**Desktop app:** everything is in one folder. Click **Open data folder** in JobTrack's **Settings** to see it.
 
 | Computer | Data folder |
 |----------|-------------|

@@ -244,8 +244,11 @@ class AppWindow:
         )
 
 
-def add_bring_to_front_route(app_window: list) -> None:
-    """Let a second launch of the app bring the running window to the front."""
+def add_desktop_routes(app_window: list, folder: Path) -> None:
+    """
+    Routes that exist only in the desktop app: a second launch brings the
+    running window to the front, and Settings can open the data folder.
+    """
     from .main import app
 
     def bring_to_front():
@@ -254,9 +257,15 @@ def add_bring_to_front_route(app_window: list) -> None:
             return {"shown": True}
         return {"shown": False}
 
-    app.add_api_route(
-        "/api/desktop/show", bring_to_front, methods=["POST"], include_in_schema=False
-    )
+    def show_data_folder():
+        open_folder(folder)
+        return {"opened": True}
+
+    for path, handler in (
+        ("/api/desktop/show", bring_to_front),
+        ("/api/desktop/open-data-folder", show_data_folder),
+    ):
+        app.add_api_route(path, handler, methods=["POST"], include_in_schema=False)
 
 
 def show_app_window(url: str, folder: Path, app_window: list) -> bool:
@@ -384,7 +393,7 @@ def run() -> int:
 
     try:
         server = Server(choose_port())
-        add_bring_to_front_route(app_window)
+        add_desktop_routes(app_window, folder)
         server.start()
     except Exception:
         logger.exception("JobTrack could not start")

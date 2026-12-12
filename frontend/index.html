@@ -4,27 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JobTrack - AI-Powered Job Application Tracker</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-primary: #0a0a0f;
-            --bg-secondary: #12121a;
-            --bg-card: #1a1a24;
-            --bg-hover: #22222e;
-            --accent-primary: #6366f1;
-            --accent-secondary: #818cf8;
-            --accent-glow: rgba(99, 102, 241, 0.3);
-            --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
+            --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+            --bg-primary: #fafafa;
+            --bg-secondary: #f4f4f5;
+            --bg-card: #ffffff;
+            --bg-hover: #f1f1f3;
+            --accent-primary: #4f46e5;
+            --accent-secondary: #6366f1;
+            --accent-hover: #4338ca;
+            --accent-soft: #eef2ff;
+            --accent-glow: rgba(79, 70, 229, 0.18);
+            --text-primary: #18181b;
+            --text-secondary: #52525b;
             --text-muted: #71717a;
-            --border-color: #27272a;
-            --success: #10b981;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --info: #3b82f6;
+            --border-color: #e4e4e7;
+            --success: #059669;
+            --warning: #b45309;
+            --danger: #dc2626;
+            --info: #2563eb;
+            --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
+            --shadow-lg: 0 20px 48px rgba(24, 24, 27, 0.18);
             --radius-sm: 6px;
-            --radius-md: 12px;
-            --radius-lg: 20px;
+            --radius-md: 10px;
+            --radius-lg: 14px;
         }
 
         * {
@@ -33,12 +37,18 @@
             box-sizing: border-box;
         }
 
+        button, input, select, textarea {
+            font-family: inherit;
+        }
+
         body {
-            font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--font);
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
-            line-height: 1.6;
+            line-height: 1.55;
+            font-size: 14px;
+            -webkit-font-smoothing: antialiased;
         }
 
         /* Layout */
@@ -62,14 +72,13 @@
             display: flex;
             align-items: center;
             gap: 12px;
-            padding: 0 12px 24px;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 24px;
+            padding: 0 12px 20px;
+            margin-bottom: 8px;
         }
 
         .logo-icon {
-            width: 40px;
-            height: 40px;
+            width: 34px;
+            height: 34px;
             background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
             border-radius: var(--radius-md);
             display: flex;
@@ -79,38 +88,37 @@
         }
 
         .logo h1 {
-            font-family: 'Playfair Display', serif;
-            font-size: 24px;
+            font-size: 19px;
             font-weight: 700;
-            background: linear-gradient(135deg, var(--text-primary), var(--accent-secondary));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
         }
 
         .nav-section {
-            margin-bottom: 32px;
+            margin-bottom: 20px;
         }
 
         .nav-label {
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 1.2px;
+            letter-spacing: 0.06em;
             color: var(--text-muted);
             padding: 0 12px;
-            margin-bottom: 12px;
+            margin-bottom: 6px;
         }
 
         .nav-item {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 12px;
+            gap: 10px;
+            padding: 8px 12px;
             border-radius: var(--radius-md);
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background 0.15s ease, color 0.15s ease;
             color: var(--text-secondary);
-            margin-bottom: 4px;
+            font-weight: 500;
+            margin-bottom: 2px;
         }
 
         .nav-item:hover {
@@ -119,21 +127,25 @@
         }
 
         .nav-item.active {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(129, 140, 248, 0.1));
-            color: var(--accent-secondary);
-            border: 1px solid rgba(99, 102, 241, 0.3);
+            background: var(--bg-card);
+            color: var(--accent-primary);
+            box-shadow: var(--shadow-sm), 0 0 0 1px var(--border-color);
         }
 
         .nav-item svg {
-            width: 20px;
-            height: 20px;
+            width: 18px;
+            height: 18px;
         }
 
         /* Main Content */
         .main-content {
             flex: 1;
             margin-left: 260px;
-            padding: 32px;
+            padding: 36px 44px;
+        }
+
+        .page-section {
+            max-width: 1180px;
         }
 
         /* Cards */
@@ -141,8 +153,9 @@
             background: var(--bg-card);
             border-radius: var(--radius-lg);
             border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
             padding: 24px;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
         .card-header {
@@ -153,7 +166,7 @@
         }
 
         .card-title {
-            font-size: 18px;
+            font-size: 16px;
             font-weight: 600;
         }
 
@@ -162,33 +175,44 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 10px 20px;
+            padding: 9px 16px;
             border-radius: var(--radius-md);
             font-size: 14px;
             font-weight: 500;
             cursor: pointer;
-            border: none;
-            transition: all 0.2s ease;
+            border: 1px solid transparent;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
         }
 
         .btn-primary {
-            background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+            background: var(--accent-primary);
             color: white;
+            box-shadow: var(--shadow-sm);
         }
 
         .btn-primary:hover {
-            box-shadow: 0 4px 20px var(--accent-glow);
-            transform: translateY(-1px);
+            background: var(--accent-hover);
         }
 
         .btn-secondary {
-            background: var(--bg-hover);
+            background: var(--bg-card);
             color: var(--text-primary);
             border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
         }
 
         .btn-secondary:hover {
-            background: var(--border-color);
+            background: var(--bg-hover);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--text-secondary);
+        }
+
+        .btn-ghost:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
         }
 
         .btn-sm {
@@ -197,8 +221,12 @@
         }
 
         .btn-danger {
-            background: var(--danger);
-            color: white;
+            background: transparent;
+            color: var(--danger);
+        }
+
+        .btn-danger:hover {
+            background: #fef2f2;
         }
 
         .btn:disabled {
@@ -221,8 +249,8 @@
 
         .form-input, .form-select, .form-textarea {
             width: 100%;
-            padding: 12px 16px;
-            background: var(--bg-secondary);
+            padding: 10px 14px;
+            background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: var(--radius-md);
             color: var(--text-primary);
@@ -316,16 +344,16 @@
             font-weight: 500;
         }
 
-        .status-wishlist { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-        .status-applied { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-        .status-interviewing { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
-        .status-offer { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-        .status-rejected { background: rgba(239, 68, 68, 0.2); color: #f87171; }
-        .status-screening { background: rgba(6, 182, 212, 0.2); color: #22d3ee; }
-        .status-accepted { background: rgba(34, 197, 94, 0.3); color: #4ade80; }
-        .status-declined { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
-        .status-withdrawn { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
-        .status-ghosted { background: rgba(100, 116, 139, 0.3); color: #94a3b8; }
+        .status-wishlist { background: #eff6ff; color: #1d4ed8; }
+        .status-applied { background: #fef3c7; color: #92400e; }
+        .status-interviewing { background: #f5f3ff; color: #6d28d9; }
+        .status-offer { background: #ecfdf5; color: #047857; }
+        .status-rejected { background: #fef2f2; color: #b91c1c; }
+        .status-screening { background: #ecfeff; color: #0e7490; }
+        .status-accepted { background: #dcfce7; color: #15803d; }
+        .status-declined { background: #fff7ed; color: #c2410c; }
+        .status-withdrawn { background: #f4f4f5; color: #52525b; }
+        .status-ghosted { background: #f1f5f9; color: #475569; }
 
         /* Inline Status Select */
         .status-select {
@@ -345,7 +373,7 @@
         }
 
         .status-select:hover {
-            filter: brightness(1.1);
+            filter: brightness(0.97);
         }
 
         .status-select:focus {
@@ -353,16 +381,16 @@
             box-shadow: 0 0 0 2px var(--accent-glow);
         }
 
-        .status-select.status-wishlist { background-color: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-        .status-select.status-applied { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-        .status-select.status-interviewing { background-color: rgba(139, 92, 246, 0.2); color: #a78bfa; }
-        .status-select.status-offer { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
-        .status-select.status-rejected { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
-        .status-select.status-screening { background-color: rgba(6, 182, 212, 0.2); color: #22d3ee; }
-        .status-select.status-accepted { background-color: rgba(34, 197, 94, 0.3); color: #4ade80; }
-        .status-select.status-declined { background-color: rgba(249, 115, 22, 0.2); color: #fb923c; }
-        .status-select.status-withdrawn { background-color: rgba(156, 163, 175, 0.2); color: #9ca3af; }
-        .status-select.status-ghosted { background-color: rgba(100, 116, 139, 0.3); color: #94a3b8; }
+        .status-select.status-wishlist { background-color: #eff6ff; color: #1d4ed8; }
+        .status-select.status-applied { background-color: #fef3c7; color: #92400e; }
+        .status-select.status-interviewing { background-color: #f5f3ff; color: #6d28d9; }
+        .status-select.status-offer { background-color: #ecfdf5; color: #047857; }
+        .status-select.status-rejected { background-color: #fef2f2; color: #b91c1c; }
+        .status-select.status-screening { background-color: #ecfeff; color: #0e7490; }
+        .status-select.status-accepted { background-color: #dcfce7; color: #15803d; }
+        .status-select.status-declined { background-color: #fff7ed; color: #c2410c; }
+        .status-select.status-withdrawn { background-color: #f4f4f5; color: #52525b; }
+        .status-select.status-ghosted { background-color: #f1f5f9; color: #475569; }
 
         .status-select option {
             background: var(--bg-card);
@@ -401,7 +429,8 @@
         .modal-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.8);
+            background: rgba(24, 24, 27, 0.35);
+            backdrop-filter: blur(3px);
             display: none;
             align-items: center;
             justify-content: center;
@@ -421,6 +450,7 @@
             max-width: 600px;
             max-height: 90vh;
             overflow-y: auto;
+            box-shadow: var(--shadow-lg);
         }
 
         .modal-header {
@@ -432,7 +462,7 @@
         }
 
         .modal-title {
-            font-size: 20px;
+            font-size: 18px;
             font-weight: 600;
         }
 
@@ -470,14 +500,15 @@
         }
 
         .page-header {
-            margin-bottom: 32px;
+            margin-bottom: 28px;
         }
 
         .page-title {
-            font-family: 'Playfair Display', serif;
-            font-size: 32px;
+            font-size: 28px;
             font-weight: 700;
-            margin-bottom: 8px;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            margin-bottom: 6px;
         }
 
         .page-subtitle {
@@ -496,25 +527,26 @@
             background: var(--bg-card);
             border-radius: var(--radius-lg);
             border: 1px solid var(--border-color);
-            padding: 24px;
+            box-shadow: var(--shadow-sm);
+            padding: 20px;
             display: flex;
             align-items: center;
             gap: 16px;
         }
 
         .stat-icon {
-            width: 48px;
-            height: 48px;
+            width: 42px;
+            height: 42px;
             border-radius: var(--radius-md);
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
-        .stat-icon.blue { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-        .stat-icon.purple { background: rgba(139, 92, 246, 0.2); color: #a78bfa; }
-        .stat-icon.green { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-        .stat-icon.yellow { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+        .stat-icon.blue { background: #eff6ff; color: #1d4ed8; }
+        .stat-icon.purple { background: #f5f3ff; color: #6d28d9; }
+        .stat-icon.green { background: #ecfdf5; color: #047857; }
+        .stat-icon.yellow { background: #fef3c7; color: #92400e; }
 
         .stat-info h3 {
             font-size: 28px;
@@ -701,22 +733,80 @@
         /* Toast */
         .toast-container {
             position: fixed;
-            top: 20px;
-            right: 20px;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
             z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
         }
 
         .toast {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
+            background: #18181b;
+            color: #fafafa;
             border-radius: var(--radius-md);
-            padding: 16px 20px;
-            margin-bottom: 12px;
+            padding: 12px 18px;
+            max-width: 560px;
+            box-shadow: var(--shadow-lg);
             display: flex;
             align-items: center;
-            gap: 12px;
-            animation: slideIn 0.3s ease;
+            gap: 10px;
+            animation: slideIn 0.2s ease;
         }
+
+        /* Welcome checklist */
+        .welcome-card { border-color: #c7d2fe; background: linear-gradient(180deg, #f5f7ff, var(--bg-card) 60%); }
+        .welcome-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+        .welcome-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+        .welcome-text { color: var(--text-secondary); }
+        .checklist { list-style: none; display: grid; gap: 10px; }
+        .checklist li {
+            display: flex; align-items: center; gap: 14px;
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: var(--radius-md); padding: 12px 14px;
+        }
+        .step-text { flex: 1; display: flex; flex-direction: column; }
+        .step-text span { color: var(--text-secondary); font-size: 13px; }
+        .check {
+            width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%;
+            border: 2px solid var(--border-color);
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .checklist li.done .check { background: var(--success); border-color: var(--success); }
+        .checklist li.done .check::after { content: "✓"; color: white; font-size: 13px; font-weight: 700; }
+        .checklist li.done strong { color: var(--text-muted); text-decoration: line-through; }
+        .checklist li.done .btn { display: none; }
+
+        /* AI features switched off */
+        .ai-off-notice {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            background: #fffbeb; border: 1px solid #fde68a; color: #78350f;
+            border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 20px;
+        }
+        .ai-off-notice[hidden], .url-import-box[hidden], .welcome-card[hidden] { display: none; }
+
+        /* Jobs list */
+        .job-cell { display: flex; align-items: center; gap: 12px; }
+        .avatar {
+            width: 36px; height: 36px; flex-shrink: 0;
+            border-radius: var(--radius-md);
+            background: var(--accent-soft); color: var(--accent-primary);
+            display: inline-flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 15px;
+        }
+        .job-title { font-weight: 600; color: var(--text-primary); }
+        .job-meta { color: var(--text-muted); font-size: 13px; }
+        .muted-cell { color: var(--text-secondary); white-space: nowrap; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+        /* Empty pages that say what to do next */
+        .empty-block { text-align: center; padding: 40px 24px; }
+        .empty-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+        .empty-text { color: var(--text-secondary); max-width: 420px; margin: 0 auto 18px; }
+        tbody tr:has(.empty-block):hover { background: transparent; }
 
         /* Settings */
         .settings-card { max-width: 720px; }
@@ -730,13 +820,13 @@
         .settings-path { display: block; padding: 12px 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: 13px; word-break: break-all; user-select: all; }
         .form-hint a { color: var(--accent-primary); }
 
-        .toast.success { border-left: 4px solid var(--success); }
-        .toast.error { border-left: 4px solid var(--danger); }
-        .toast.info { border-left: 4px solid var(--info); }
+        .toast.success::before { content: "✓"; color: #34d399; font-weight: 700; }
+        .toast.error::before { content: "!"; color: #f87171; font-weight: 700; }
+        .toast.info::before { content: "i"; color: #93c5fd; font-weight: 700; }
 
         @keyframes slideIn {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
+            from { transform: translateY(8px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
         }
 
         /* Type Badge */
@@ -747,9 +837,9 @@
             font-weight: 600;
             text-transform: uppercase;
         }
-        .type-badge.pdf { background: rgba(239, 68, 68, 0.2); color: #f87171; }
-        .type-badge.docx { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-        .type-badge.txt { background: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .type-badge.pdf { background: #fef2f2; color: #b91c1c; }
+        .type-badge.docx { background: #eff6ff; color: #1d4ed8; }
+        .type-badge.txt { background: #f4f4f5; color: #52525b; }
 
         /* Empty State */
         .empty-state {
@@ -831,9 +921,13 @@
         }
 
         /* Actions column */
-        .actions-cell {
-            display: flex;
-            gap: 8px;
+        td.actions-cell {
+            white-space: nowrap;
+            text-align: right;
+        }
+
+        td.actions-cell .btn + .btn {
+            margin-left: 4px;
         }
 
         /* Job details: interviews and contacts */
@@ -900,10 +994,10 @@
             font-size: 13px;
         }
 
-        .status-select.outcome-pending { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-        .status-select.outcome-passed { background-color: rgba(16, 185, 129, 0.2); color: #34d399; }
-        .status-select.outcome-failed { background-color: rgba(239, 68, 68, 0.2); color: #f87171; }
-        .status-select.outcome-cancelled { background-color: rgba(156, 163, 175, 0.2); color: #9ca3af; }
+        .status-select.outcome-pending { background-color: #fef3c7; color: #92400e; }
+        .status-select.outcome-passed { background-color: #ecfdf5; color: #047857; }
+        .status-select.outcome-failed { background-color: #fef2f2; color: #b91c1c; }
+        .status-select.outcome-cancelled { background-color: #f4f4f5; color: #52525b; }
 
         /* Responsive */
         @media (max-width: 768px) {
@@ -996,6 +1090,42 @@
                     <p class="page-subtitle">Track your job search progress</p>
                 </div>
 
+                <div class="card welcome-card" id="welcome-card" hidden>
+                    <div class="welcome-header">
+                        <div>
+                            <h3 class="welcome-title">Welcome to JobTrack</h3>
+                            <p class="welcome-text">Keep every application, interview and contact in one place. Three steps to get going:</p>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" onclick="hideWelcome()">Hide</button>
+                    </div>
+                    <ol class="checklist">
+                        <li id="step-job">
+                            <span class="check" aria-hidden="true"></span>
+                            <div class="step-text">
+                                <strong>Add a job you're interested in</strong>
+                                <span>The company and the role are enough to start.</span>
+                            </div>
+                            <button class="btn btn-primary btn-sm" onclick="showAddJobModal()">Add a job</button>
+                        </li>
+                        <li id="step-applied">
+                            <span class="check" aria-hidden="true"></span>
+                            <div class="step-text">
+                                <strong>Keep it up to date</strong>
+                                <span>When you apply, change the job's status. Open it to log interviews and the people you talk to.</span>
+                            </div>
+                            <button class="btn btn-secondary btn-sm" onclick="navigateTo('jobs')">Go to Jobs</button>
+                        </li>
+                        <li id="step-ai">
+                            <span class="check" aria-hidden="true"></span>
+                            <div class="step-text">
+                                <strong>Optional: turn on the AI features</strong>
+                                <span>Check your resume against a job and draft cover letters, with your own Anthropic API key.</span>
+                            </div>
+                            <button class="btn btn-secondary btn-sm" onclick="navigateTo('settings')">Open Settings</button>
+                        </li>
+                    </ol>
+                </div>
+
                 <div class="stats-grid">
                     <div class="stat-card">
                         <div class="stat-icon blue">
@@ -1085,7 +1215,7 @@
                             </thead>
                             <tbody id="upcoming-interviews">
                                 <tr>
-                                    <td colspan="4" class="empty-state">No upcoming interviews</td>
+                                    <td colspan="4" class="empty-state">No interviews coming up. Open a job and add its interview to see it here.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1156,20 +1286,16 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Company</th>
-                                    <th>Position</th>
-                                    <th>Location</th>
-                                    <th>Salary</th>
+                                    <th>Job</th>
                                     <th>Status</th>
                                     <th>Applied</th>
-                                    <th>Has JD</th>
-                                    <th>Added</th>
-                                    <th>Actions</th>
+                                    <th>Salary</th>
+                                    <th><span class="visually-hidden">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody id="jobs-list">
                                 <tr>
-                                    <td colspan="9" class="empty-state">No jobs added yet</td>
+                                    <td colspan="5" class="empty-state">No jobs added yet</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1182,6 +1308,11 @@
                 <div class="page-header">
                     <h2 class="page-title">ATS Resume Analyzer</h2>
                     <p class="page-subtitle">Check how well your resume matches a job description</p>
+                </div>
+
+                <div class="ai-off-notice" hidden>
+                    <span>The AI features are off. Add your Anthropic API key in Settings to use this page.</span>
+                    <button class="btn btn-secondary btn-sm" onclick="closeModal('job-modal'); navigateTo('settings')">Open Settings</button>
                 </div>
 
                 <div class="ats-layout">
@@ -1257,6 +1388,11 @@
                 <div class="page-header">
                     <h2 class="page-title">Cover Letter Generator</h2>
                     <p class="page-subtitle">Generate personalized cover letters with AI</p>
+                </div>
+
+                <div class="ai-off-notice" hidden>
+                    <span>The AI features are off. Add your Anthropic API key in Settings to use this page.</span>
+                    <button class="btn btn-secondary btn-sm" onclick="closeModal('job-modal'); navigateTo('settings')">Open Settings</button>
                 </div>
 
                 <div class="ats-layout">
@@ -1373,7 +1509,7 @@
                             </thead>
                             <tbody id="resumes-list">
                                 <tr>
-                                    <td colspan="4" class="empty-state">No resumes uploaded yet</td>
+                                    <td colspan="4" class="empty-state">No resumes yet. Upload your resume above to compare it with job descriptions.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1407,6 +1543,7 @@
                     <h3 class="card-title">Your data</h3>
                     <p class="settings-text">Your jobs, interviews, contacts, resumes and saved key are kept in this folder on your computer. To back them up, copy the folder somewhere safe.</p>
                     <code class="settings-path" id="data-folder">-</code>
+                    <button class="btn btn-secondary btn-sm" id="open-folder-btn" onclick="openDataFolder()" style="margin-top: 12px;">Open data folder</button>
                 </div>
             </section>
         </main>
@@ -1425,6 +1562,10 @@
             </div>
             <div class="modal-body">
                 <!-- URL Import Section -->
+                <div class="ai-off-notice" hidden>
+                    <span>To fill in a job from its link, turn on the AI features in Settings. You can type the details below.</span>
+                    <button class="btn btn-secondary btn-sm" onclick="closeModal('job-modal'); navigateTo('settings')">Open Settings</button>
+                </div>
                 <div class="url-import-box" id="url-import-box">
                     <strong>🔗 Import from Job URL</strong>
                     <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px;">Paste a job posting URL to auto-fill details</p>
@@ -1560,7 +1701,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" onclick="closeModal('details-modal')">Close</button>
+                <button class="btn btn-secondary" onclick="closeModal('details-modal')">Close</button>
             </div>
         </div>
     </div>
@@ -1642,8 +1783,8 @@
                 case 'dashboard': loadDashboard(); break;
                 case 'jobs': loadJobs(); break;
                 case 'resumes': loadResumes(); break;
-                case 'ats': loadSelectOptions(); break;
-                case 'cover-letter': loadSelectOptions(); break;
+                case 'ats': loadSelectOptions(); refreshAiNotices(); break;
+                case 'cover-letter': loadSelectOptions(); refreshAiNotices(); break;
                 case 'settings': loadSettings(); break;
             }
         }
@@ -1792,12 +1933,14 @@
         // Dashboard
         async function loadDashboard() {
             try {
-                const [stats, jobs, interviews] = await Promise.all([
+                const [stats, jobs, interviews, settings] = await Promise.all([
                     api('/api/stats'),
                     api('/api/jobs'),
-                    api(`/api/interviews?scheduled_from=${localIsoNow()}`)
+                    api(`/api/interviews?scheduled_from=${localIsoNow()}`),
+                    refreshAiNotices()
                 ]);
 
+                renderWelcome(stats, settings);
                 renderUpcomingInterviews(interviews);
                 renderFunnel(stats.funnel || []);
                 
@@ -1831,7 +1974,7 @@
             const tbody = document.getElementById('upcoming-interviews');
 
             if (upcoming.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No upcoming interviews</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No interviews coming up. Open a job and add its interview to see it here.</td></tr>';
                 return;
             }
 
@@ -1864,27 +2007,34 @@
                 const tbody = document.getElementById('jobs-list');
                 
                 if (jobs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="empty-state">No jobs added yet</td></tr>';
+                    tbody.innerHTML = `<tr><td colspan="5">${emptyState(
+                        'No jobs yet',
+                        'Add a job you are interested in. The company and the role are enough to start.',
+                        'Add your first job', 'showAddJobModal()')}</td></tr>`;
                     return;
                 }
                 
                 tbody.innerHTML = jobs.map(job => `
                     <tr>
-                        <td><strong>${escapeHtml(job.company)}</strong></td>
-                        <td>${escapeHtml(job.position)}</td>
-                        <td>${escapeHtml(job.location || '-')}</td>
-                        <td>${job.salary_min ? `$${job.salary_min.toLocaleString()}` : '-'}${job.salary_max ? ` - $${job.salary_max.toLocaleString()}` : ''}</td>
+                        <td>
+                            <div class="job-cell">
+                                <span class="avatar" aria-hidden="true">${escapeHtml(initial(job.company))}</span>
+                                <div>
+                                    <div class="job-title">${escapeHtml(job.position)}</div>
+                                    <div class="job-meta">${escapeHtml(job.company)}${job.location ? ` · ${escapeHtml(job.location)}` : ''}</div>
+                                </div>
+                            </div>
+                        </td>
                         <td>
                             <select class="status-select status-${cssToken(job.status)}" aria-label="Status" onchange="updateJobStatus(${job.id}, this.value)" data-job-id="${job.id}">
                                 ${stageOptions(job.status)}
                             </select>
                         </td>
-                        <td>${formatDate(job.date_applied)}</td>
-                        <td>${job.job_description ? '✅' : '❌'}</td>
-                        <td>${formatDate(job.date_added)}</td>
+                        <td class="muted-cell">${job.date_applied ? formatDate(job.date_applied) : 'Not yet'}</td>
+                        <td class="muted-cell">${formatSalary(job)}</td>
                         <td class="actions-cell">
-                            <button class="btn btn-primary btn-sm" onclick="openJobDetails(${job.id})">Details</button>
-                            <button class="btn btn-secondary btn-sm" onclick="editJob(${job.id})">Edit</button>
+                            <button class="btn btn-secondary btn-sm" onclick="openJobDetails(${job.id})">Open</button>
+                            <button class="btn btn-ghost btn-sm" onclick="editJob(${job.id})">Edit</button>
                             <button class="btn btn-danger btn-sm" onclick="deleteJob(${job.id})">Delete</button>
                         </td>
                     </tr>
@@ -1896,6 +2046,7 @@
         }
 
         function showAddJobModal() {
+            refreshAiNotices();
             document.getElementById('job-modal-title').textContent = 'Add New Job';
             document.getElementById('job-id').value = '';
             document.getElementById('job-company').value = '';
@@ -2088,7 +2239,7 @@
                 const job = await api(`/api/jobs/${jobId}`);
                 detailsJobId = jobId;
 
-                document.getElementById('details-title').textContent = `${job.company} - ${job.position}`;
+                document.getElementById('details-title').textContent = `${job.position} · ${job.company}`;
                 document.getElementById('details-meta').innerHTML = `
                     ${stageBadge(job.status)}
                     <span>Added ${formatDate(job.date_added)}</span>
@@ -2227,7 +2378,7 @@
                 const tbody = document.getElementById('resumes-list');
                 
                 if (resumes.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No resumes uploaded yet</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No resumes yet. Upload your resume above to compare it with job descriptions.</td></tr>';
                     return;
                 }
                 
@@ -2495,9 +2646,48 @@
         }
 
         // Toast
+        // Getting started
+        const WELCOME_HIDDEN_KEY = 'jobtrack.welcomeHidden';
+
+        function renderWelcome(stats, settings) {
+            const steps = {
+                'step-job': (stats.total_jobs || 0) > 0,
+                'step-applied': ((stats.funnel || [])[0]?.count || 0) > 0,
+                'step-ai': Boolean(settings?.ai?.configured),
+            };
+            Object.entries(steps).forEach(([id, done]) => {
+                document.getElementById(id).classList.toggle('done', done);
+            });
+            const started = steps['step-job'] && steps['step-applied'];
+            document.getElementById('welcome-card').hidden =
+                started || localStorage.getItem(WELCOME_HIDDEN_KEY) === 'yes';
+        }
+
+        function hideWelcome() {
+            localStorage.setItem(WELCOME_HIDDEN_KEY, 'yes');
+            document.getElementById('welcome-card').hidden = true;
+        }
+
+        function showAiState(aiOn) {
+            document.querySelectorAll('.ai-off-notice').forEach(notice => { notice.hidden = aiOn; });
+            document.getElementById('url-import-box').hidden = !aiOn;
+        }
+
+        // Show the "AI is off" notices only while no API key is set up.
+        async function refreshAiNotices() {
+            try {
+                const settings = await api('/api/settings');
+                showAiState(settings.ai.configured);
+                return settings;
+            } catch (error) {
+                return null;
+            }
+        }
+
         // Settings
         function renderSettings(settings) {
             const ai = settings.ai;
+            showAiState(ai.configured);
             const status = document.getElementById('ai-status');
             if (ai.source === 'app') {
                 status.textContent = `On: using the key you saved here (ending in ${ai.key_ending}).`;
@@ -2509,6 +2699,16 @@
             status.className = `settings-status ${ai.configured ? 'on' : 'off'}`;
             document.getElementById('remove-key-btn').style.display = ai.source === 'app' ? '' : 'none';
             document.getElementById('data-folder').textContent = settings.data_folder;
+        }
+
+        // Only the desktop app can open folders on this computer.
+        async function openDataFolder() {
+            try {
+                await api('/api/desktop/open-data-folder', 'POST');
+            } catch (error) {
+                document.getElementById('open-folder-btn').hidden = true;
+                showToast('Open the folder shown above in your file manager.', 'info');
+            }
         }
 
         async function loadSettings() {
@@ -2557,14 +2757,36 @@
 
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
+            container.replaceChildren();
             const toast = document.createElement('div');
             toast.className = `toast ${type}`;
             toast.textContent = message;
             container.appendChild(toast);
-            setTimeout(() => toast.remove(), 4000);
+            setTimeout(() => toast.remove(), type === 'error' ? 6000 : 3000);
         }
 
         // Utilities
+        function initial(text) {
+            return (text || '?').trim().charAt(0).toUpperCase() || '?';
+        }
+
+        function formatSalary(job) {
+            const amount = value => `$${Number(value).toLocaleString()}`;
+            if (job.salary_min && job.salary_max) return `${amount(job.salary_min)} – ${amount(job.salary_max)}`;
+            if (job.salary_min) return `From ${amount(job.salary_min)}`;
+            if (job.salary_max) return `Up to ${amount(job.salary_max)}`;
+            return '—';
+        }
+
+        // An empty page that says what to do next. `action` is trusted code, never user input.
+        function emptyState(title, text, buttonLabel, action) {
+            return `<div class="empty-block">
+                <div class="empty-title">${escapeHtml(title)}</div>
+                <p class="empty-text">${escapeHtml(text)}</p>
+                ${buttonLabel ? `<button class="btn btn-primary" onclick="${action}">${escapeHtml(buttonLabel)}</button>` : ''}
+            </div>`;
+        }
+
         // Safe for both element text and quoted attribute values
         function escapeHtml(text) {
             if (!text) return '';
