@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import anthropic
 from pydantic import BaseModel, Field
 
+from . import user_settings
 from .config import ANTHROPIC_MODEL
 
 # Thinking is always on for current models and counts toward max_tokens, so the
@@ -55,6 +56,12 @@ class AINotConfiguredError(AIServiceError):
     """No Claude API credentials are available."""
 
     status_code = 503
+
+
+class InvalidAPIKeyError(AIServiceError):
+    """Anthropic rejected an API key the user entered."""
+
+    status_code = 400
 
 
 class JobPageError(Exception):
@@ -102,15 +109,49 @@ class JobPosting(JobDetails):
 
 
 @lru_cache(maxsize=1)
+def _client_with(api_key: str | None) -> anthropic.Anthropic:
+    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+
+
 def _client() -> anthropic.Anthropic:
-    """The shared API client. Credentials are resolved from the environment."""
-    return anthropic.Anthropic()
+    """
+    The shared API client.
+
+    It uses the key saved in Settings, or else the credentials the SDK finds in
+    the environment (ANTHROPIC_API_KEY, from .env or the shell).
+    """
+    return _client_with(user_settings.saved_api_key())
 
 
 def is_configured() -> bool:
     """Whether Claude API credentials are available."""
     client = _client()
     return bool(client.api_key or client.auth_token or client.credentials)
+
+
+def credentials_source() -> str | None:
+    """Where the credentials in use come from: "app" (Settings), "environment" or None."""
+    if user_settings.saved_api_key():
+        return "app"
+    return "environment" if is_configured() else None
+
+
+def check_api_key(api_key: str) -> bool:
+    """
+    Ask Anthropic whether an API key works, without spending tokens.
+
+    Returns True if the key was accepted and False if it could not be checked
+    (no connection, service error). Raises InvalidAPIKeyError if it was rejected.
+    """
+    try:
+        anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=15).models.list(limit=1)
+    except anthropic.AuthenticationError as e:
+        raise InvalidAPIKeyError(
+            "Anthropic did not accept this API key. Check that you copied all of it."
+        ) from e
+    except (anthropic.APIConnectionError, anthropic.APIStatusError):
+        return False
+    return True
 
 
 def _send(*, system: str, content: str, effort: str, output_format: type[BaseModel] | None = None):
@@ -121,8 +162,7 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
     """
     if not is_configured():
         raise AINotConfiguredError(
-            "AI features are not set up. Add ANTHROPIC_API_KEY to the .env file in the "
-            "project folder and restart JobTrack."
+            "AI features are not set up yet. Add your Anthropic API key in Settings."
         )
 
     messages = _client().beta.messages
@@ -142,7 +182,7 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
             response = messages.parse(output_format=output_format, **request)
     except anthropic.AuthenticationError as e:
         raise AIServiceError(
-            "Claude API authentication failed. Check ANTHROPIC_API_KEY in the .env file."
+            "Anthropic did not accept the API key. Check the key in Settings."
         ) from e
     except anthropic.RateLimitError as e:
         raise AIServiceError("The Claude API rate limit was reached. Try again shortly.") from e

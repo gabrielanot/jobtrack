@@ -29,6 +29,28 @@ ruff format --check backend/ tests/
 
 CI runs the same three commands on every pull request.
 
+## Building the Desktop App
+
+The desktop app (`backend/app/desktop.py`) is packaged with PyInstaller:
+
+```bash
+pip install -r requirements.txt -r packaging/requirements.txt
+pyinstaller --noconfirm --clean packaging/jobtrack.spec
+dist/JobTrack --self-test        # Windows: dist\JobTrack.exe; macOS: dist/JobTrack.app/Contents/MacOS/JobTrack
+```
+
+PyInstaller builds for the system it runs on. The `Desktop app` workflow builds the Windows and macOS versions on GitHub and runs `--self-test` on each, for every pull request to `main` and every push that changes the packaging.
+
+To try the desktop mode without building it, run `python -m backend.app.desktop`. It uses your real data folder (see the README's "Your Data"); set `JOBTRACK_DATA_DIR` to use another folder.
+
+## Releasing
+
+1. Update `VERSION` in `packaging/jobtrack.spec`.
+2. On GitHub, draft a new release with a tag such as `v0.2.0`, mark it as a pre-release while in beta, and publish it.
+3. The `Desktop app` workflow builds both apps and attaches `JobTrack-Windows.exe` and `JobTrack-macOS.zip` to the release, usually within 15 minutes.
+
+The builds are not code-signed, so first launch shows an "unknown developer" warning; the README explains how to get past it.
+
 ## Questions?
 
 Open an issue or reach out to the maintainer.

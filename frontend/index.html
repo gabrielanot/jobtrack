@@ -718,6 +718,18 @@
             animation: slideIn 0.3s ease;
         }
 
+        /* Settings */
+        .settings-card { max-width: 720px; }
+        .settings-card .card-title { margin-bottom: 12px; }
+        .settings-text { color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+        .settings-status { font-size: 14px; font-weight: 500; margin-bottom: 20px; }
+        .settings-status.on { color: var(--success); }
+        .settings-status.off { color: var(--warning); }
+        .settings-key-row { display: flex; gap: 12px; }
+        .settings-key-row .form-input { flex: 1; }
+        .settings-path { display: block; padding: 12px 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: 13px; word-break: break-all; user-select: all; }
+        .form-hint a { color: var(--accent-primary); }
+
         .toast.success { border-left: 4px solid var(--success); }
         .toast.error { border-left: 4px solid var(--danger); }
         .toast.info { border-left: 4px solid var(--info); }
@@ -960,6 +972,17 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                     </svg>
                     Cover Letter
+                </div>
+            </nav>
+
+            <nav class="nav-section">
+                <div class="nav-label">App</div>
+                <div class="nav-item" data-page="settings" onclick="navigateTo('settings')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    Settings
                 </div>
             </nav>
         </aside>
@@ -1357,6 +1380,35 @@
                     </div>
                 </div>
             </section>
+            <!-- Settings Page -->
+            <section id="settings" class="page-section">
+                <div class="page-header">
+                    <h2 class="page-title">Settings</h2>
+                    <p class="page-subtitle">Set up the AI features and see where your data is kept</p>
+                </div>
+
+                <div class="card settings-card">
+                    <h3 class="card-title">AI features</h3>
+                    <p class="settings-text">ATS analysis, cover letters and job import use Claude, Anthropic's AI. They need your own Anthropic API key; Anthropic bills what you use to your account. Everything else in JobTrack works without one.</p>
+                    <p class="settings-status" id="ai-status">Checking...</p>
+
+                    <div class="form-group">
+                        <label class="form-label" for="api-key-input">Anthropic API key</label>
+                        <div class="settings-key-row">
+                            <input type="password" class="form-input" id="api-key-input" placeholder="sk-ant-..." autocomplete="off" spellcheck="false">
+                            <button class="btn btn-primary" id="save-key-btn" onclick="saveApiKey()">Save key</button>
+                        </div>
+                        <p class="form-hint">Create a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">platform.claude.com/settings/keys</a>, then paste it here. It is kept on this computer only.</p>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="remove-key-btn" onclick="removeApiKey()" style="display: none;">Remove saved key</button>
+                </div>
+
+                <div class="card settings-card">
+                    <h3 class="card-title">Your data</h3>
+                    <p class="settings-text">Your jobs, interviews, contacts, resumes and saved key are kept in this folder on your computer. To back them up, copy the folder somewhere safe.</p>
+                    <code class="settings-path" id="data-folder">-</code>
+                </div>
+            </section>
         </main>
     </div>
 
@@ -1592,6 +1644,7 @@
                 case 'resumes': loadResumes(); break;
                 case 'ats': loadSelectOptions(); break;
                 case 'cover-letter': loadSelectOptions(); break;
+                case 'settings': loadSettings(); break;
             }
         }
 
@@ -2442,6 +2495,66 @@
         }
 
         // Toast
+        // Settings
+        function renderSettings(settings) {
+            const ai = settings.ai;
+            const status = document.getElementById('ai-status');
+            if (ai.source === 'app') {
+                status.textContent = `On: using the key you saved here (ending in ${ai.key_ending}).`;
+            } else if (ai.source === 'environment') {
+                status.textContent = 'On: using a key set up on this computer outside JobTrack. A key saved here replaces it.';
+            } else {
+                status.textContent = 'Off: add an API key below to turn the AI features on.';
+            }
+            status.className = `settings-status ${ai.configured ? 'on' : 'off'}`;
+            document.getElementById('remove-key-btn').style.display = ai.source === 'app' ? '' : 'none';
+            document.getElementById('data-folder').textContent = settings.data_folder;
+        }
+
+        async function loadSettings() {
+            try {
+                renderSettings(await api('/api/settings'));
+            } catch (error) {
+                showToast('Could not load settings: ' + error.message, 'error');
+            }
+        }
+
+        async function saveApiKey() {
+            const input = document.getElementById('api-key-input');
+            const apiKey = input.value.trim();
+            if (!apiKey) {
+                showToast('Paste your API key first', 'error');
+                return;
+            }
+            const button = document.getElementById('save-key-btn');
+            button.disabled = true;
+            button.textContent = 'Checking...';
+            try {
+                const result = await api('/api/settings/api-key', 'PUT', { api_key: apiKey });
+                input.value = '';
+                renderSettings(result);
+                showToast(result.verified
+                    ? 'Key saved. The AI features are on.'
+                    : 'Key saved, but Anthropic could not be reached to check it. Check your internet connection.',
+                    result.verified ? 'success' : 'info');
+            } catch (error) {
+                showToast(error.message, 'error');
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Save key';
+            }
+        }
+
+        async function removeApiKey() {
+            if (!confirm('Remove the saved API key? The AI features stop working until you add a key again.')) return;
+            try {
+                renderSettings(await api('/api/settings/api-key', 'DELETE'));
+                showToast('Saved key removed', 'success');
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        }
+
         function showToast(message, type = 'info') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');

@@ -28,21 +28,22 @@ if exist .env (
 :: If no valid API key, prompt the user
 if "!HAS_KEY!"=="0" (
     echo ============================================
-    echo   FIRST TIME SETUP - API Key Required
+    echo   SETUP - Anthropic API Key
     echo ============================================
     echo.
-    echo JobTrack uses Claude AI to analyze resumes
-    echo and generate cover letters.
+    echo JobTrack uses Claude AI to analyze resumes,
+    echo generate cover letters and import job postings.
     echo.
     echo Get your API key at:
-    echo   https://console.anthropic.com/settings/keys
+    echo   https://platform.claude.com/settings/keys
     echo.
-    echo ^(Anthropic offers free credits to start^)
+    echo Job tracking works without a key; only the AI
+    echo features need one.
     echo.
     echo ============================================
     echo.
     
-    set /p "API_KEY=Paste your API key (starts with sk-ant-): "
+    set /p "API_KEY=Paste your API key (starts with sk-ant-), or press Enter to skip: "
     
     if defined API_KEY (
         echo !API_KEY! | findstr /B "sk-ant" >nul 2>&1
@@ -60,11 +61,9 @@ if "!HAS_KEY!"=="0" (
         )
     ) else (
         echo.
-        echo [ERROR] No API key entered. AI features won't work.
-        echo         Run start.bat again to enter your key.
+        echo [INFO] No API key entered. AI features are disabled.
+        echo        Run start.bat again to add a key later.
         echo.
-        pause
-        exit /b 1
     )
 )
 
@@ -83,21 +82,48 @@ if errorlevel 1 (
     exit /b 1
 )
 python --version
+python -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [ERROR] JobTrack needs Python 3.11 or newer.
+    echo         Install a newer version from https://www.python.org/downloads/
+    echo.
+    pause
+    exit /b 1
+)
 echo [OK] Python found!
 
-:: Install dependencies if needed
-if not exist ".deps_installed" (
+:: Keep JobTrack's packages in a private environment (.venv) instead of the
+:: system Python, where they could clash with other programs or need admin rights.
+set "VENV_PY=.venv\Scripts\python.exe"
+if not exist "%VENV_PY%" (
     echo.
-    echo [SETUP] Installing dependencies - this may take a minute...
-    pip install -r requirements.txt
+    echo [SETUP] Creating a private Python environment in .venv ...
+    python -m venv .venv
     if errorlevel 1 (
         echo.
-        echo [ERROR] Failed to install dependencies.
+        echo [ERROR] Could not create the Python environment.
         echo.
         pause
         exit /b 1
     )
-    echo. > .deps_installed
+)
+
+:: Install dependencies on first run and whenever requirements.txt changes
+fc /b requirements.txt .venv\requirements.installed >nul 2>&1
+if errorlevel 1 (
+    echo.
+    echo [SETUP] Installing dependencies - this may take a minute...
+    "%VENV_PY%" -m pip install -r requirements.txt
+    if errorlevel 1 (
+        echo.
+        echo [ERROR] Failed to install dependencies.
+        echo         Delete the .venv folder and run start.bat again.
+        echo.
+        pause
+        exit /b 1
+    )
+    copy /y requirements.txt .venv\requirements.installed >nul
     echo.
     echo [OK] Dependencies installed!
 )
@@ -114,7 +140,7 @@ echo ==========================================
 echo.
 
 :: Start the server
-python -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+"%VENV_PY%" -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 
 :: If we get here, the server stopped or crashed
 echo.
