@@ -1,7 +1,10 @@
 """Resume endpoint tests."""
 
+import pathlib
+
 import pytest
 
+from backend.app.database import db
 from backend.app.routers import resumes
 
 
@@ -58,12 +61,65 @@ def test_delete_resume_removes_record_and_stored_file(client, upload_dir):
     assert client.delete(f"/api/resumes/{resume_id}").status_code == 404
 
 
+def add_row(file_path):
+    """Insert a resume row directly, as older versions of the API could."""
+    conn = db.connect()
+    try:
+        with conn:
+            return conn.execute(
+                "INSERT INTO resumes (filename, file_path) VALUES ('cv', ?)", (file_path,)
+            ).lastrowid
+    finally:
+        conn.close()
+
+
+def test_registering_a_resume_ignores_a_file_path(client, tmp_path):
+    response = client.post(
+        "/api/resumes", json={"filename": "mine.pdf", "file_path": str(tmp_path / "mine.pdf")}
+    )
+
+    assert response.status_code == 201
+    assert response.json()["file_path"] == ""
+
+
 def test_delete_resume_leaves_files_outside_the_upload_dir(client, tmp_path):
     outside = tmp_path / "mine.pdf"
     outside.write_bytes(b"%PDF")
-    resume_id = client.post(
-        "/api/resumes", json={"filename": "mine.pdf", "file_path": str(outside)}
-    ).json()["id"]
+    resume_id = add_row(str(outside))
 
     assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
     assert outside.exists()
+
+
+def test_a_file_shared_by_two_resumes_is_kept_until_both_are_deleted(client, upload_dir):
+    original = upload(client).json()["id"]
+    stored = client.get(f"/api/resumes/{original}").json()["file_path"]
+    duplicate = add_row(stored)
+
+    assert client.delete(f"/api/resumes/{duplicate}").status_code == 204
+    assert pathlib.Path(stored).exists()
+
+    assert client.delete(f"/api/resumes/{original}").status_code == 204
+    assert not pathlib.Path(stored).exists()
+
+
+def test_delete_succeeds_when_the_file_cannot_be_removed(client, upload_dir, monkeypatch):
+    resume_id = upload(client).json()["id"]
+
+    def refuse(self, missing_ok=False):
+        raise PermissionError("read-only volume")
+
+    monkeypatch.setattr(pathlib.Path, "unlink", refuse)
+
+    assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
+    assert client.get(f"/api/resumes/{resume_id}").status_code == 404
+
+
+def test_delete_never_removes_a_directory(client, upload_dir):
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    folder = upload_dir / "folder"
+    folder.mkdir()
+    resume_id = add_row(str(folder))
+
+    assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
+    assert folder.is_dir()

@@ -94,7 +94,12 @@ def root():
     return {"message": "JobTrack API is running", "version": API_VERSION, "docs": "/docs"}
 
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+# Mounted only when the folder exists: an install without the frontend (such
+# as a non-editable pip install) must still serve the API.
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+else:
+    logger.warning("Frontend folder %s not found: only the API is served", FRONTEND_DIR)
 
 
 @app.get("/", response_class=FileResponse)

@@ -1,5 +1,6 @@
 """Resume endpoints."""
 
+import logging
 import uuid
 from pathlib import Path
 
@@ -17,6 +18,8 @@ TABLE = "resumes"
 LABEL = "Resume"
 PREVIEW_CHARS = 500
 
+logger = logging.getLogger(__name__)
+
 
 @router.get("", response_model=list[Resume])
 def get_resumes(conn: DbConn):
@@ -26,12 +29,9 @@ def get_resumes(conn: DbConn):
 
 @router.post("", response_model=Resume, status_code=201)
 def create_resume(resume: ResumeCreate, conn: DbConn):
-    """Register a new resume in the system"""
-    values = {
-        "filename": resume.filename,
-        "file_path": resume.file_path,
-        "notes": resume.notes,
-    }
+    """Register a resume by hand, without uploading a file"""
+    # The column requires a value; an empty path means no file is stored.
+    values = {**resume.model_dump(), "file_path": ""}
     with conn:
         resume_id = crud.insert(conn, TABLE, values)
     return crud.fetch_or_404(conn, TABLE, resume_id, LABEL)
@@ -117,10 +117,25 @@ def delete_resume(resume_id: int, conn: DbConn):
     resume = crud.fetch_or_404(conn, TABLE, resume_id, LABEL)
     with conn:
         crud.delete_or_404(conn, TABLE, resume_id, LABEL)
+        # Databases from before file_path was refused on registration can
+        # have rows sharing one path; the file stays while any still uses it.
+        shared = conn.execute(
+            "SELECT 1 FROM resumes WHERE file_path = ? LIMIT 1", (resume["file_path"],)
+        ).fetchone()
+    if resume["file_path"] and not shared:
+        _remove_stored_file(Path(resume["file_path"]))
 
-    # Only remove files this app stored; a path registered through POST /api/resumes
-    # may point anywhere on disk and is not ours to delete.
-    if resume["file_path"]:
-        stored = Path(resume["file_path"])
-        if stored.parent.resolve() == UPLOAD_DIR.resolve():
-            stored.unlink(missing_ok=True)
+
+def _remove_stored_file(path: Path) -> None:
+    """
+    Remove an uploaded file, if it is one this app stored.
+
+    The resume is already deleted, so a file that cannot be removed is
+    logged rather than reported as a failed request.
+    """
+    if path.parent.resolve() != UPLOAD_DIR.resolve() or not path.is_file():
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Could not remove the stored resume file %s", path, exc_info=True)

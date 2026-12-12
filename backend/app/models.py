@@ -198,10 +198,15 @@ class ResumeBase(BaseModel):
 
 
 class ResumeCreate(BaseModel):
-    """Model for creating a resume (manual entry)"""
+    """
+    Model for registering a resume by hand, without a file.
+
+    There is deliberately no file_path: the files the app stores, and later
+    deletes, are only the ones it wrote itself through /upload. A file_path
+    sent by older clients is ignored.
+    """
 
     filename: str
-    file_path: str
     content: str | None = None
     file_type: str | None = None
     notes: str | None = None

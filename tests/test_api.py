@@ -2,6 +2,11 @@
 API Tests for JobTrack
 """
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 
@@ -174,3 +179,26 @@ def test_the_app_itself_can_make_changes(client, headers):
     response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
 
     assert response.status_code == 201
+
+
+def test_the_api_starts_without_the_frontend_folder(tmp_path):
+    """An install without frontend/ must still serve the API."""
+    script = (
+        "from pathlib import Path\n"
+        "from backend.app import config\n"
+        f"config.FRONTEND_DIR = Path({str(tmp_path / 'missing')!r})\n"
+        "from fastapi.testclient import TestClient\n"
+        "from backend.app.main import app\n"
+        "print(TestClient(app).get('/api').status_code)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "DATABASE_PATH": str(tmp_path / "api.db")},
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "200"
