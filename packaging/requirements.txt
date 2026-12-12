@@ -1,0 +1,2 @@
+# Tools to build the desktop app, pinned so every release is built the same way.
+pyinstaller==6.22.3

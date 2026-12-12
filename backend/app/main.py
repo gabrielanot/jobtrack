@@ -7,10 +7,11 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .ats_service import AIServiceError, is_configured
-from .config import FRONTEND_DIR
+from .config import ALLOWED_HOSTS, FRONTEND_DIR
 from .database import db
 from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
 
@@ -37,9 +38,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# No CORS middleware: the frontend is served from this app, so no cross-origin
-# access is needed, and other websites open in the same browser must not read or
-# change the data (or replace the saved API key).
+# The frontend is served from this app, so no cross-origin access is allowed:
+# other websites open in the same browser must not read or change the data.
+if ALLOWED_HOSTS:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
     app.include_router(module.router)

@@ -30,3 +30,6 @@ Thumbs.db
 # Database
 jobtrack.db
 *.db
+# Desktop app builds (PyInstaller)
+build/
+dist/
