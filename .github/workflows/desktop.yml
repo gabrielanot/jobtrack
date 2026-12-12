@@ -68,6 +68,20 @@ jobs:
         if: runner.os == 'macOS'
         run: dist/JobTrack.app/Contents/MacOS/JobTrack --self-test --report selftest.txt
 
+      - name: Window check (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Opens JobTrack in its own window, checks the page loaded, closes it.
+          $report = Join-Path $PWD "windowcheck.txt"
+          $run = Start-Process -FilePath dist\JobTrack.exe -ArgumentList "--check-window", "--report", "`"$report`"" -Wait -PassThru
+          Get-Content $report
+          exit $run.ExitCode
+
+      - name: Window check (macOS)
+        if: runner.os == 'macOS'
+        run: dist/JobTrack.app/Contents/MacOS/JobTrack --check-window --report windowcheck.txt
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

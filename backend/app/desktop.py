@@ -3,11 +3,17 @@ Desktop entry point: JobTrack as an app for people who don't use a terminal.
 
 The packaged app (see packaging/) runs this when someone double-clicks it. It
 keeps the data in the user's application-data folder, serves JobTrack on this
-computer only, opens it in the default browser, and shows a small window to
-reopen it or quit. Opening the app again while it runs just reopens the page.
+computer only and shows it in its own window; closing the window quits.
+Opening the app again while it runs brings that window back.
+
+Where no app window can be shown (the window library or, on Windows, Microsoft's
+WebView2 engine is missing), JobTrack opens in the default browser instead, with
+a small window to reopen it or quit.
 
 `--self-test` starts the server with a temporary data folder, exercises it over
 HTTP and exits with 0 on success, so builds can be checked without a screen.
+`--check-window` opens the app window on a temporary folder, checks the page
+loaded in it, and closes it again.
 
 Settings must be in the environment before the app modules are imported, so
 everything from the app is imported inside functions, after configure().
@@ -183,7 +189,106 @@ def release_instance(folder: Path) -> None:
             path.unlink()
 
 
-# ==================== WINDOW ====================
+# ==================== APP WINDOW ====================
+
+WINDOW_SIZE = (1280, 820)
+WINDOW_MIN_SIZE = (960, 640)
+
+
+def _web_engine_ready() -> bool:
+    """Whether the app window can show JobTrack's pages on this computer."""
+    import webview  # noqa: F401 - raises ImportError where the library is missing
+
+    if sys.platform == "win32":
+        # Without Microsoft's WebView2 runtime the window library falls back to
+        # Internet Explorer's engine, which cannot run JobTrack's pages.
+        from webview.platforms import winforms
+
+        return winforms.renderer == "edgechromium"
+    return True
+
+
+class AppWindow:
+    """JobTrack in its own window, as a normal program."""
+
+    def __init__(self, url: str, folder: Path):
+        import webview
+
+        # Links to other sites (such as Anthropic's key page) open in the browser.
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+        self._webview = webview
+        self._folder = folder
+        self.window = webview.create_window(
+            APP_NAME,
+            url,
+            width=WINDOW_SIZE[0],
+            height=WINDOW_SIZE[1],
+            min_size=WINDOW_MIN_SIZE,
+            background_color="#FFFFFF",
+            text_select=True,
+        )
+
+    def bring_to_front(self) -> None:
+        with contextlib.suppress(Exception):
+            self.window.restore()
+            self.window.show()
+
+    def run(self, on_start=None) -> None:
+        """Show the window until it is closed."""
+        self._webview.start(
+            on_start,
+            # Keep what the page stores (such as a dismissed welcome) between runs.
+            private_mode=False,
+            storage_path=str(self._folder / "window-data"),
+            gui="gtk" if sys.platform.startswith("linux") else None,
+        )
+
+
+def add_desktop_routes(app_window: list, folder: Path) -> None:
+    """
+    Routes that exist only in the desktop app: a second launch brings the
+    running window to the front, and Settings can open the data folder.
+    """
+    from .main import app
+
+    def bring_to_front():
+        if app_window:
+            app_window[0].bring_to_front()
+            return {"shown": True}
+        return {"shown": False}
+
+    def show_data_folder():
+        open_folder(folder)
+        return {"opened": True}
+
+    for path, handler in (
+        ("/api/desktop/show", bring_to_front),
+        ("/api/desktop/open-data-folder", show_data_folder),
+    ):
+        app.add_api_route(path, handler, methods=["POST"], include_in_schema=False)
+
+
+def show_app_window(url: str, folder: Path, app_window: list) -> bool:
+    """Show JobTrack in its own window until it is closed. False if no window could be shown."""
+    try:
+        if not _web_engine_ready():
+            logger.warning("No modern web engine for the app window; using the browser")
+            return False
+        window = AppWindow(url, folder)
+    except Exception:
+        logger.warning("The app window is not available; using the browser", exc_info=True)
+        return False
+    app_window.append(window)
+    try:
+        window.run()
+    except Exception:
+        logger.warning("The app window failed; using the browser", exc_info=True)
+        app_window.clear()
+        return False
+    return True
+
+
+# ==================== BROWSER FALLBACK ====================
 
 
 def open_folder(folder: Path) -> None:
@@ -274,12 +379,21 @@ def run() -> int:
 
     port = running_instance(folder)
     if port is not None:
-        logger.info("JobTrack is already running; opening it")
-        webbrowser.open(url_for(port))
+        logger.info("JobTrack is already running; bringing it to the front")
+        try:
+            _, body = _request(f"{url_for(port)}api/desktop/show", "POST")
+            shown = json.loads(body).get("shown", False)
+        except (OSError, ValueError):
+            shown = False
+        if not shown:
+            webbrowser.open(url_for(port))
         return 0
+
+    app_window: list[AppWindow] = []
 
     try:
         server = Server(choose_port())
+        add_desktop_routes(app_window, folder)
         server.start()
     except Exception:
         logger.exception("JobTrack could not start")
@@ -291,13 +405,14 @@ def run() -> int:
 
     claim_instance(folder, server.port)
     try:
-        webbrowser.open(server.url)
-        try:
-            show_window(server.url, folder)
-        except Exception:
-            # No usable window system (a Linux machine without Tk): keep serving.
-            logger.warning("No window could be shown; running in the terminal", exc_info=True)
-            wait_without_window()
+        if not show_app_window(server.url, folder, app_window):
+            webbrowser.open(server.url)
+            try:
+                show_window(server.url, folder)
+            except Exception:
+                # No usable window system (a Linux machine without Tk): keep serving.
+                logger.warning("No window could be shown; running in the terminal", exc_info=True)
+                wait_without_window()
     finally:
         release_instance(folder)
         server.stop()
@@ -426,14 +541,75 @@ def self_test(report: Path | None) -> int:
     return code
 
 
+def check_window(report: Path | None) -> int:
+    """Open the app window on a throwaway data folder, check the page loads, close it."""
+    lines: list[str] = []
+    code = 1
+    with tempfile.TemporaryDirectory(
+        prefix="jobtrack-windowcheck-", ignore_cleanup_errors=True
+    ) as temporary:
+        folder = Path(temporary)
+        configure(folder)
+        setup_logging(folder)
+        server = None
+        try:
+            server = Server(free_port())
+            server.start()
+            if not _web_engine_ready():
+                raise RuntimeError("no modern web engine for the app window")
+            window = AppWindow(server.url, folder)
+            result: dict = {}
+
+            def inspect():
+                # Close the window whatever happens, so the check always ends.
+                threading.Timer(60, window.window.destroy).start()
+                try:
+                    if window.window.events.loaded.wait(45):
+                        result["title"] = window.window.evaluate_js("document.title")
+                        result["pages"] = window.window.evaluate_js(
+                            "document.querySelectorAll('.page-section').length"
+                        )
+                finally:
+                    window.window.destroy()
+
+            window.run(inspect)
+            lines.append(f"page title in the window: {result.get('title')!r}")
+            lines.append(f"pages found: {result.get('pages')!r}")
+            if sys.platform == "win32":
+                from webview.platforms import winforms
+
+                lines.append(f"web engine: {winforms.renderer}")
+            if "JobTrack" in str(result.get("title")) and result.get("pages"):
+                code = 0
+        except Exception as error:  # noqa: BLE001 - report any failure, then exit non-zero
+            lines.append(f"FAIL {type(error).__name__}: {error}")
+        finally:
+            if server is not None:
+                server.stop()
+            logging.shutdown()
+
+    lines.append("WINDOW CHECK PASSED" if code == 0 else "WINDOW CHECK FAILED")
+    text = "\n".join(lines) + "\n"
+    if report is not None:
+        report.write_text(text, encoding="utf-8")
+    if sys.stdout is not None:
+        sys.stdout.write(text)
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=APP_NAME, description="Run JobTrack as a desktop app")
     parser.add_argument("--self-test", action="store_true", help="check the app works, then exit")
-    parser.add_argument("--report", type=Path, help="with --self-test: write the result here")
+    parser.add_argument(
+        "--check-window", action="store_true", help="check the app window opens, then exit"
+    )
+    parser.add_argument("--report", type=Path, help="with a check: write the result here")
     # macOS may pass a process serial number when the app is opened from Finder.
     args, _ = parser.parse_known_args(argv)
     if args.self_test:
         return self_test(args.report)
+    if args.check_window:
+        return check_window(args.report)
     return run()
 
 
