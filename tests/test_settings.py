@@ -5,8 +5,11 @@ The Claude API is never called: the key check and the API client are replaced,
 so these cover what is stored, what is reported and which key the AI uses.
 """
 
+import json
 import os
+import stat
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -182,3 +185,38 @@ def test_other_websites_get_no_cross_origin_access(client):
     response = client.get("/api/jobs", headers={"Origin": "https://example.com"})
 
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_concurrent_changes_do_not_interfere(isolated_settings):
+    """Requests run on several threads; their saves must not trip over each other."""
+    isolated_settings.write_text(json.dumps({"other": "kept"}), encoding="utf-8")
+    start = threading.Barrier(8)
+    errors = []
+
+    def change_repeatedly(worker):
+        start.wait()
+        try:
+            for round_ in range(50):
+                if (worker + round_) % 2:
+                    user_settings.save_api_key(f"{KEY}-{worker}")
+                else:
+                    user_settings.forget_api_key()
+        except Exception as error:  # noqa: BLE001 - collected and reported below
+            errors.append(error)
+
+    threads = [threading.Thread(target=change_repeatedly, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert json.loads(isolated_settings.read_text(encoding="utf-8"))["other"] == "kept"
+    assert [path.name for path in isolated_settings.parent.iterdir()] == ["settings.json"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
+def test_the_settings_file_is_readable_only_by_its_owner(isolated_settings):
+    user_settings.save_api_key(KEY)
+
+    assert stat.S_IMODE(isolated_settings.stat().st_mode) == 0o600

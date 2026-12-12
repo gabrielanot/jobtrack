@@ -48,7 +48,7 @@ if "!HAS_KEY!"=="0" (
     if defined API_KEY (
         echo !API_KEY! | findstr /B "sk-ant" >nul 2>&1
         if !errorlevel! equ 0 (
-            echo ANTHROPIC_API_KEY=!API_KEY!> .env
+            call :save_api_key
             echo.
             echo [OK] API key saved!
             echo.
@@ -56,7 +56,7 @@ if "!HAS_KEY!"=="0" (
             echo.
             echo [WARNING] Key doesn't look valid - should start with sk-ant
             echo           Saving anyway...
-            echo ANTHROPIC_API_KEY=!API_KEY!> .env
+            call :save_api_key
             echo.
         )
     ) else (
@@ -149,3 +149,14 @@ echo Server stopped or encountered an error.
 echo ==========================================
 echo.
 pause
+exit /b 0
+
+
+:: Save API_KEY to .env, replacing any earlier key and keeping every other setting
+:save_api_key
+if exist .env (
+    findstr /V /B /C:"ANTHROPIC_API_KEY=" .env > .env.tmp
+    move /Y .env.tmp .env >nul
+)
+>>.env echo ANTHROPIC_API_KEY=!API_KEY!
+exit /b 0

@@ -21,7 +21,8 @@ a = Analysis(  # noqa: F821
     [str(ROOT / "packaging" / "jobtrack_desktop.py")],
     pathex=[str(ROOT)],
     datas=[
-        (str(ROOT / "frontend" / "index.html"), "frontend"),
+        # The whole folder: index.html loads app.js and styles.css from /static.
+        (str(ROOT / "frontend"), "frontend"),
         # python-docx needs its template files to write and read Word documents.
         *collect_data_files("docx"),
     ],

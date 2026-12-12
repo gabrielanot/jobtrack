@@ -8,6 +8,9 @@ or the desktop app's data folder.
 
 import json
 import os
+import tempfile
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,10 @@ from .config import SETTINGS_PATH
 settings_path: Path = SETTINGS_PATH
 
 _API_KEY = "anthropic_api_key"
+
+# Requests run on several threads: every change reads, edits and writes the
+# file while holding this lock, so one change cannot undo another.
+_lock = threading.Lock()
 
 
 def _load() -> dict[str, Any]:
@@ -29,11 +36,26 @@ def _load() -> dict[str, Any]:
 def _store(data: dict[str, Any]) -> None:
     """Replace the settings file in one step, readable only by its owner."""
     settings_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = settings_path.with_suffix(".tmp")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=2)
-    os.replace(temporary, settings_path)
+    # A temporary file of its own, so a write in progress is never moved into place
+    # by another one. mkstemp creates it readable only by its owner.
+    fd, temporary = tempfile.mkstemp(
+        dir=settings_path.parent, prefix=f".{settings_path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=2)
+        os.replace(temporary, settings_path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def _change(edit: Callable[[dict[str, Any]], bool]) -> None:
+    """Apply `edit` to the saved settings; it returns whether anything changed."""
+    with _lock:
+        data = _load()
+        if edit(data):
+            _store(data)
 
 
 def saved_api_key() -> str | None:
@@ -42,10 +64,12 @@ def saved_api_key() -> str | None:
 
 
 def save_api_key(api_key: str) -> None:
-    _store({**_load(), _API_KEY: api_key})
+    def edit(data: dict[str, Any]) -> bool:
+        data[_API_KEY] = api_key
+        return True
+
+    _change(edit)
 
 
 def forget_api_key() -> None:
-    data = _load()
-    if data.pop(_API_KEY, None) is not None:
-        _store(data)
+    _change(lambda data: data.pop(_API_KEY, None) is not None)

@@ -496,6 +496,9 @@ def self_test(report: Path | None) -> int:
             check("health check answers", is_jobtrack(server.port, timeout=5))
             status, page = _request(base)
             check("page is served", status == 200 and b"<title>" in page)
+            # The page is unusable without these, and a build can leave them out.
+            assets = [_request(base + f"static/{name}") for name in ("app.js", "styles.css")]
+            check("page scripts and styles are served", all(code == 200 for code, _ in assets))
 
             job = json.dumps({"company": "Acme", "position": "Analyst", "status": "applied"})
             status, body = _request(
