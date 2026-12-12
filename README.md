@@ -12,7 +12,7 @@ Track job applications, analyze your resume against job descriptions, and genera
 - **🗓️ Interviews & Contacts** - Log interview rounds with their outcome, and the recruiters and hiring managers for each job
 - **📈 Pipeline Insights** - Automatic applied dates, a status timeline per job, and a funnel showing how many applications reach each step
 - **🔗 URL Import** - Paste a job URL to auto-extract company, position, location, and description
-- **📄 Resume Management** - Upload PDF, DOCX, or TXT resumes with automatic text extraction
+- **📄 Resume Management** - Upload PDF, DOCX, or TXT resumes with automatic text extraction, and see each one's last match score
 - **🎯 ATS Analyzer** - Check how well your resume matches a job description
 - **✉️ Cover Letter Generator** - Generate personalized cover letters with AI
 - **📊 Dashboard** - Track your progress with visual statistics
@@ -186,7 +186,9 @@ jobtrack/
 │       ├── file_service.py   # Resume parsing
 │       └── routers/          # API endpoints, one module per resource
 ├── frontend/
-│   └── index.html            # Web interface
+│   ├── index.html            # Page markup (served at /)
+│   ├── styles.css            # Design tokens, light and dark themes (served at /static)
+│   └── app.js                # Routing, rendering and API calls (served at /static)
 ├── tests/                    # API and database tests
 ├── start.bat                 # Windows launcher
 ├── start.sh                  # Mac/Linux launcher
@@ -251,6 +253,7 @@ Interactive documentation is available at http://localhost:8000/docs while the a
 | `/api/resumes` | GET, POST | List/create resumes |
 | `/api/resumes/upload` | POST | Upload resume file |
 | `/api/resumes/{id}/content` | GET | Get resume text |
+| `/api/resumes/{id}` | DELETE | Delete a resume and its stored file |
 | `/api/analyze-ats` | POST | Analyze resume vs job |
 | `/api/generate-cover-letter` | POST | Generate cover letter |
 | `/api/ats/extract-from-url` | POST | Extract job from URL |
