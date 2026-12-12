@@ -41,6 +41,10 @@ from pathlib import Path
 
 APP_NAME = "JobTrack"
 HOST = "127.0.0.1"
+
+# How the window check recognises the app's pages; tests/test_desktop_pages.py
+# keeps it in step with frontend/index.html.
+PAGE_SELECTOR = 'section.page[id^="page-"]'
 # A fixed port keeps the address the same between runs (bookmarks, browser
 # history). If another program uses it, any free port is taken instead.
 PREFERRED_PORT = 51735
@@ -567,7 +571,7 @@ def check_window(report: Path | None) -> int:
                     if window.window.events.loaded.wait(45):
                         result["title"] = window.window.evaluate_js("document.title")
                         result["pages"] = window.window.evaluate_js(
-                            "document.querySelectorAll('.page-section').length"
+                            f"document.querySelectorAll('{PAGE_SELECTOR}').length"
                         )
                 finally:
                     window.window.destroy()
