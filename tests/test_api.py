@@ -115,3 +115,16 @@ def test_meta_lists_interview_vocabularies(client):
         "failed",
         "cancelled",
     ]
+
+
+def test_other_websites_cannot_call_the_api(client):
+    """The frontend is same-origin; no other origin may read or send requests."""
+    origin = {"Origin": "https://evil.example"}
+
+    read = client.get("/api/jobs", headers=origin)
+    preflight = client.options(
+        "/api/jobs", headers={**origin, "Access-Control-Request-Method": "DELETE"}
+    )
+
+    assert "access-control-allow-origin" not in read.headers
+    assert "access-control-allow-origin" not in preflight.headers

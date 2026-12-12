@@ -114,7 +114,7 @@ echo ==========================================
 echo.
 
 :: Start the server
-python -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 
 :: If we get here, the server stopped or crashed
 echo.

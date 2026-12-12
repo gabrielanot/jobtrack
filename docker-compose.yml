@@ -4,7 +4,9 @@ services:
   app:
     build: .
     ports:
-      - "8000:8000"
+      # Published on localhost only: the API has no login, so it must not be
+      # reachable from other machines on the network.
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data:/app/data
       - ./uploads:/app/uploads

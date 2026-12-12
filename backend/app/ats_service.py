@@ -6,6 +6,9 @@ Every request goes through _send, the one place that knows the model, the
 request options and how API failures are reported.
 """
 
+import http.client
+import ipaddress
+import socket
 import urllib.error
 import urllib.request
 from functools import lru_cache
@@ -29,6 +32,9 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Upper bound on the page text sent for extraction (roughly 50k tokens). Larger
 # pages are rejected rather than silently cut, which could drop the posting.
 MAX_PAGE_CHARS = 200_000
+
+# Upper bound on the bytes downloaded for one page, read before any parsing.
+MAX_PAGE_BYTES = 5 * 1024 * 1024
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -272,22 +278,106 @@ class _TextExtractor(HTMLParser):
         return " ".join(self._parts)
 
 
+class _BlockedAddressError(OSError):
+    """The page's host resolved to an address that is not on the public internet."""
+
+
+def _require_public_address(address: str) -> None:
+    """Refuse loopback, private, link-local and other non-public addresses."""
+    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if not ip.is_global:
+        raise _BlockedAddressError(f"{ip} is not a public address")
+
+
+def _create_public_connection(address, *args, **kwargs) -> socket.socket:
+    """socket.create_connection, refusing to talk to non-public addresses."""
+    sock = socket.create_connection(address, *args, **kwargs)
+    try:
+        # Checked on the connected socket, so every redirect is covered and a
+        # DNS answer that changes between lookups cannot slip past the check.
+        _require_public_address(sock.getpeername()[0])
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _create_public_connection
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # HTTPSConnection opens the TCP socket the same way before the TLS
+        # handshake, so nothing is sent to a refused address.
+        self._create_connection = _create_public_connection
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTPConnection, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
+def _build_opener() -> urllib.request.OpenerDirector:
+    """
+    An opener for public web pages only.
+
+    Built by hand rather than with build_opener, which also adds handlers for
+    file://, ftp:// and data: URLs that a redirect could reach. Proxies from
+    the environment are ignored, since the address check needs a direct
+    connection to the site.
+    """
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler({}),
+        urllib.request.UnknownHandler(),
+        _PublicHTTPHandler(),
+        _PublicHTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
 def fetch_page_text(url: str) -> str:
-    """Download a web page and return its visible text."""
-    # urllib would also open file:// and other local schemes; only fetch web pages.
+    """Download a public web page and return its visible text."""
     if urlparse(url).scheme not in ("http", "https"):
         raise JobPageError("Only http and https URLs can be imported.")
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            html = response.read().decode("utf-8", errors="ignore")
+        with _build_opener().open(request, timeout=10) as response:
+            body = response.read(MAX_PAGE_BYTES + 1)
+            charset = response.headers.get_content_charset() or "utf-8"
     except urllib.error.HTTPError as e:
         raise JobPageError(
             f"Could not access URL (HTTP {e.code}). LinkedIn and some sites block automated access."
         ) from e
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, _BlockedAddressError):
+            raise JobPageError("Only pages on the public internet can be imported.") from e
+        raise JobPageError(f"Could not connect to URL: {e.reason}") from e
+    except (OSError, ValueError) as e:
         raise JobPageError(f"Could not connect to URL: {e}") from e
+
+    if len(body) > MAX_PAGE_BYTES:
+        raise JobPageError("That page is too large to import. Paste the job description instead.")
+    try:
+        html = body.decode(charset, errors="ignore")
+    except LookupError:
+        html = body.decode("utf-8", errors="ignore")
 
     parser = _TextExtractor()
     parser.feed(html)

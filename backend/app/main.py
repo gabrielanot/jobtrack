@@ -7,7 +7,6 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .ats_service import AIServiceError, is_configured
@@ -38,13 +37,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS middleware on purpose: the frontend is served from this same origin,
+# so other websites open in the browser must not be able to call the API.
 
 for module in (jobs, interviews, contacts, stats, resumes, ai, meta):
     app.include_router(module.router)
