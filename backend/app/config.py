@@ -20,6 +20,12 @@ DATABASE_PATH = os.getenv("DATABASE_PATH", "jobtrack.db")
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", PROJECT_ROOT / "uploads" / "resumes"))
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
+# Settings saved from the app (the API key) live next to the database, so they
+# stay with the rest of the user's data.
+SETTINGS_PATH = Path(
+    os.getenv("SETTINGS_PATH", Path(DATABASE_PATH).resolve().parent / "settings.json")
+)
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 # Claude model used for the AI features. The requests in ats_service.py are

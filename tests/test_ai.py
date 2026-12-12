@@ -169,7 +169,7 @@ def test_missing_credentials_are_reported_as_unavailable(client, ai, monkeypatch
     response = client.post("/api/analyze-ats", json=ATS_REQUEST)
 
     assert response.status_code == 503
-    assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+    assert "Settings" in response.json()["detail"]
 
 
 def test_declined_and_truncated_replies_are_errors(client, ai):
