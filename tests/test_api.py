@@ -2,6 +2,13 @@
 API Tests for JobTrack
 """
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
 
 def test_root(client):
     """Test root endpoint"""
@@ -98,6 +105,14 @@ def test_frontend_is_served(client):
     assert "JobTrack" in response.text
 
 
+def test_frontend_assets_are_served(client):
+    """The page's stylesheet and script are served from /static"""
+    page = client.get("/").text
+    for asset in ("/static/styles.css", "/static/app.js"):
+        assert asset in page
+        assert client.get(asset).status_code == 200
+
+
 def test_missing_job_returns_404(client):
     """Unknown ids are reported as 404 for every item operation"""
     assert client.get("/api/jobs/999").status_code == 404
@@ -115,3 +130,75 @@ def test_meta_lists_interview_vocabularies(client):
         "failed",
         "cancelled",
     ]
+    assert isinstance(meta["ai_enabled"], bool)
+
+
+def test_other_websites_cannot_call_the_api(client):
+    """The frontend is same-origin; no other origin may read or send requests."""
+    origin = {"Origin": "https://evil.example"}
+
+    read = client.get("/api/jobs", headers=origin)
+    preflight = client.options(
+        "/api/jobs", headers={**origin, "Access-Control-Request-Method": "DELETE"}
+    )
+
+    assert "access-control-allow-origin" not in read.headers
+    assert "access-control-allow-origin" not in preflight.headers
+
+
+UPLOAD = {"file": ("planted.txt", b"Planted by another website", "text/plain")}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Origin": "https://evil.example"},
+        {"Origin": "null"},
+    ],
+)
+def test_other_websites_cannot_make_changes(client, headers):
+    """A browser lets any site send a file upload here; it must be refused."""
+    response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
+
+    assert response.status_code == 403
+    assert client.get("/api/resumes").json() == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Sec-Fetch-Site": "same-origin", "Origin": "http://testserver"},
+        {"Sec-Fetch-Site": "none"},
+        {"Origin": "http://testserver"},
+    ],
+)
+def test_the_app_itself_can_make_changes(client, headers):
+    response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
+
+    assert response.status_code == 201
+
+
+def test_the_api_starts_without_the_frontend_folder(tmp_path):
+    """An install without frontend/ must still serve the API."""
+    script = (
+        "from pathlib import Path\n"
+        "from backend.app import config\n"
+        f"config.FRONTEND_DIR = Path({str(tmp_path / 'missing')!r})\n"
+        "from fastapi.testclient import TestClient\n"
+        "from backend.app.main import app\n"
+        "print(TestClient(app).get('/api').status_code)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "DATABASE_PATH": str(tmp_path / "api.db")},
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "200"

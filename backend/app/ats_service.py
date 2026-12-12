@@ -6,6 +6,9 @@ Every request goes through _send, the one place that knows the model, the
 request options and how API failures are reported.
 """
 
+import http.client
+import ipaddress
+import socket
 import urllib.error
 import urllib.request
 from functools import lru_cache
@@ -16,6 +19,7 @@ from urllib.parse import urlparse
 import anthropic
 from pydantic import BaseModel, Field
 
+from . import user_settings
 from .config import ANTHROPIC_MODEL
 
 # Thinking is always on for current models and counts toward max_tokens, so the
@@ -29,6 +33,9 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Upper bound on the page text sent for extraction (roughly 50k tokens). Larger
 # pages are rejected rather than silently cut, which could drop the posting.
 MAX_PAGE_CHARS = 200_000
+
+# Upper bound on the bytes downloaded for one page, read before any parsing.
+MAX_PAGE_BYTES = 5 * 1024 * 1024
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -49,6 +56,12 @@ class AINotConfiguredError(AIServiceError):
     """No Claude API credentials are available."""
 
     status_code = 503
+
+
+class InvalidAPIKeyError(AIServiceError):
+    """Anthropic rejected an API key the user entered."""
+
+    status_code = 400
 
 
 class JobPageError(Exception):
@@ -96,15 +109,49 @@ class JobPosting(JobDetails):
 
 
 @lru_cache(maxsize=1)
+def _client_with(api_key: str | None) -> anthropic.Anthropic:
+    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+
+
 def _client() -> anthropic.Anthropic:
-    """The shared API client. Credentials are resolved from the environment."""
-    return anthropic.Anthropic()
+    """
+    The shared API client.
+
+    It uses the key saved in Settings, or else the credentials the SDK finds in
+    the environment (ANTHROPIC_API_KEY, from .env or the shell).
+    """
+    return _client_with(user_settings.saved_api_key())
 
 
 def is_configured() -> bool:
     """Whether Claude API credentials are available."""
     client = _client()
     return bool(client.api_key or client.auth_token or client.credentials)
+
+
+def credentials_source() -> str | None:
+    """Where the credentials in use come from: "app" (Settings), "environment" or None."""
+    if user_settings.saved_api_key():
+        return "app"
+    return "environment" if is_configured() else None
+
+
+def check_api_key(api_key: str) -> bool:
+    """
+    Ask Anthropic whether an API key works, without spending tokens.
+
+    Returns True if the key was accepted and False if it could not be checked
+    (no connection, service error). Raises InvalidAPIKeyError if it was rejected.
+    """
+    try:
+        anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=15).models.list(limit=1)
+    except anthropic.AuthenticationError as e:
+        raise InvalidAPIKeyError(
+            "Anthropic did not accept this API key. Check that you copied all of it."
+        ) from e
+    except (anthropic.APIConnectionError, anthropic.APIStatusError):
+        return False
+    return True
 
 
 def _send(*, system: str, content: str, effort: str, output_format: type[BaseModel] | None = None):
@@ -115,8 +162,7 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
     """
     if not is_configured():
         raise AINotConfiguredError(
-            "AI features are not set up. Add ANTHROPIC_API_KEY to the .env file in the "
-            "project folder and restart JobTrack."
+            "AI features are not set up yet. Add your Anthropic API key in Settings."
         )
 
     messages = _client().beta.messages
@@ -136,7 +182,7 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
             response = messages.parse(output_format=output_format, **request)
     except anthropic.AuthenticationError as e:
         raise AIServiceError(
-            "Claude API authentication failed. Check ANTHROPIC_API_KEY in the .env file."
+            "Anthropic did not accept the API key. Check the key in Settings."
         ) from e
     except anthropic.RateLimitError as e:
         raise AIServiceError("The Claude API rate limit was reached. Try again shortly.") from e
@@ -272,22 +318,106 @@ class _TextExtractor(HTMLParser):
         return " ".join(self._parts)
 
 
+class _BlockedAddressError(OSError):
+    """The page's host resolved to an address that is not on the public internet."""
+
+
+def _require_public_address(address: str) -> None:
+    """Refuse loopback, private, link-local and other non-public addresses."""
+    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if not ip.is_global:
+        raise _BlockedAddressError(f"{ip} is not a public address")
+
+
+def _create_public_connection(address, *args, **kwargs) -> socket.socket:
+    """socket.create_connection, refusing to talk to non-public addresses."""
+    sock = socket.create_connection(address, *args, **kwargs)
+    try:
+        # Checked on the connected socket, so every redirect is covered and a
+        # DNS answer that changes between lookups cannot slip past the check.
+        _require_public_address(sock.getpeername()[0])
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _create_public_connection
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # HTTPSConnection opens the TCP socket the same way before the TLS
+        # handshake, so nothing is sent to a refused address.
+        self._create_connection = _create_public_connection
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTPConnection, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
+def _build_opener() -> urllib.request.OpenerDirector:
+    """
+    An opener for public web pages only.
+
+    Built by hand rather than with build_opener, which also adds handlers for
+    file://, ftp:// and data: URLs that a redirect could reach. Proxies from
+    the environment are ignored, since the address check needs a direct
+    connection to the site.
+    """
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler({}),
+        urllib.request.UnknownHandler(),
+        _PublicHTTPHandler(),
+        _PublicHTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
 def fetch_page_text(url: str) -> str:
-    """Download a web page and return its visible text."""
-    # urllib would also open file:// and other local schemes; only fetch web pages.
+    """Download a public web page and return its visible text."""
     if urlparse(url).scheme not in ("http", "https"):
         raise JobPageError("Only http and https URLs can be imported.")
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            html = response.read().decode("utf-8", errors="ignore")
+        with _build_opener().open(request, timeout=10) as response:
+            body = response.read(MAX_PAGE_BYTES + 1)
+            charset = response.headers.get_content_charset() or "utf-8"
     except urllib.error.HTTPError as e:
         raise JobPageError(
             f"Could not access URL (HTTP {e.code}). LinkedIn and some sites block automated access."
         ) from e
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, _BlockedAddressError):
+            raise JobPageError("Only pages on the public internet can be imported.") from e
+        raise JobPageError(f"Could not connect to URL: {e.reason}") from e
+    except (OSError, ValueError) as e:
         raise JobPageError(f"Could not connect to URL: {e}") from e
+
+    if len(body) > MAX_PAGE_BYTES:
+        raise JobPageError("That page is too large to import. Paste the job description instead.")
+    try:
+        html = body.decode(charset, errors="ignore")
+    except LookupError:
+        html = body.decode("utf-8", errors="ignore")
 
     parser = _TextExtractor()
     parser.feed(html)

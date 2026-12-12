@@ -5,15 +5,17 @@ Main entry point for the API
 
 import logging
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .ats_service import AIServiceError, is_configured
-from .config import FRONTEND_DIR
+from .config import ALLOWED_HOSTS, FRONTEND_DIR
 from .database import db
-from .routers import ai, contacts, interviews, jobs, meta, resumes, stats
+from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
 
 API_VERSION = "1.0.0"
 
@@ -25,8 +27,8 @@ async def lifespan(app: FastAPI):
     db.initialize_schema()
     if not is_configured():
         logger.warning(
-            "ANTHROPIC_API_KEY not found: job tracking works, but the AI features "
-            "(ATS analysis, cover letters, URL import) are disabled until it is set in .env"
+            "No Anthropic API key: job tracking works, but the AI features "
+            "(ATS analysis, cover letters, URL import) are off until a key is added in Settings"
         )
     yield
 
@@ -38,15 +40,45 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The frontend is served from this app, so no cross-origin access is allowed:
+# other websites open in the same browser must not read or change the data.
+if ALLOWED_HOSTS:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
-for module in (jobs, interviews, contacts, stats, resumes, ai, meta):
+# Reading methods change nothing, and without CORS other sites cannot read the reply.
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def is_cross_site(request: Request) -> bool:
+    """
+    Whether the browser sent this request on behalf of another website.
+
+    Without CORS another site cannot read JobTrack's replies, but a browser
+    still lets it send a form or file upload here. Browsers say where a
+    request comes from: Sec-Fetch-Site in current ones, Origin in older ones.
+    Requests without either (curl, scripts, tests) are not from a web page.
+    """
+    fetch_site = request.headers.get("sec-fetch-site")
+    if fetch_site is not None:
+        # "none": the user opened the URL themselves, e.g. typed or bookmarked it.
+        return fetch_site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if origin is None:
+        return False
+    return origin == "null" or urlparse(origin).netloc != request.headers.get("host")
+
+
+@app.middleware("http")
+async def reject_cross_site_changes(request: Request, call_next):
+    """Refuse any change that another website asks the browser to make."""
+    if request.method not in SAFE_METHODS and is_cross_site(request):
+        return JSONResponse(
+            status_code=403, content={"detail": "Requests from other websites are not allowed."}
+        )
+    return await call_next(request)
+
+
+for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
     app.include_router(module.router)
 
 
@@ -60,6 +92,14 @@ def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
 def root():
     """Health check endpoint"""
     return {"message": "JobTrack API is running", "version": API_VERSION, "docs": "/docs"}
+
+
+# Mounted only when the folder exists: an install without the frontend (such
+# as a non-editable pip install) must still serve the API.
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+else:
+    logger.warning("Frontend folder %s not found: only the API is served", FRONTEND_DIR)
 
 
 @app.get("/", response_class=FileResponse)

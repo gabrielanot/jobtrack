@@ -3,8 +3,16 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app import user_settings
 from backend.app.database import Database, db
 from backend.app.main import app
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(tmp_path, monkeypatch):
+    """Keep a key saved on the developer's machine out of every test."""
+    monkeypatch.setattr(user_settings, "settings_path", tmp_path / "settings.json")
+    return user_settings.settings_path
 
 
 @pytest.fixture
