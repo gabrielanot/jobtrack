@@ -16,10 +16,42 @@ Track job applications, analyze your resume against job descriptions, and genera
 - **🎯 ATS Analyzer** - Check how well your resume matches a job description
 - **✉️ Cover Letter Generator** - Generate personalized cover letters with AI
 - **📊 Dashboard** - Track your progress with visual statistics
+- **🖥️ Desktop App** - Download and double-click, nothing else to install. Your data stays on your computer.
 
-## 🚀 Quick Start
+## ⬇️ Download the App
 
-The launcher scripts are the simplest way to run JobTrack. If you already use Docker, see [Run with Docker](#run-with-docker) instead.
+The desktop app is the easiest way to use JobTrack: no Python, no terminal. It is in **beta**.
+
+1. Open the [latest release](https://github.com/gabrielanot/jobtrack/releases/latest) and download the file for your computer:
+   - **Windows:** `JobTrack-Windows.exe`
+   - **Mac:** `JobTrack-macOS.zip` (Macs with Apple silicon: M1 or newer)
+2. Open it:
+   - **Windows:** double-click `JobTrack-Windows.exe`. You can keep it anywhere, for example on your desktop.
+   - **Mac:** double-click the zip file to get `JobTrack.app`, drag it into your Applications folder, then double-click it.
+3. The first time, your computer warns you about it. See [the warning on first launch](#the-warning-on-first-launch) below.
+
+JobTrack opens in your web browser, with a small **JobTrack** window beside it. Keep that window open while you use JobTrack; closing it, or clicking **Quit**, stops JobTrack. Opening the app again while it runs brings the page back.
+
+To use the AI features, open **Settings** in JobTrack and paste your Anthropic API key (see [Do I need to pay for the AI?](#do-i-need-to-pay-for-the-ai)).
+
+### The warning on first launch
+
+JobTrack is a free, open-source project. Its downloads are not signed with a paid developer certificate, so Windows and macOS can't confirm who made them and warn you the first time you open the app. You only need to do this once.
+
+**Windows**
+- If your browser says the file isn't commonly downloaded, choose **Keep**.
+- When "Windows protected your PC" appears, click **More info**, then **Run anyway**.
+
+**Mac**
+1. Double-click `JobTrack.app`. macOS says it can't verify the app. Click **Done** (not Move to Trash).
+2. Open **System Settings** → **Privacy & Security**, scroll down, and click **Open Anyway** next to the message about JobTrack.
+3. Confirm with **Open Anyway** and your password if asked.
+
+If you'd rather not run an unsigned app, you can [run JobTrack from its source code](#-run-from-the-source-code) instead: the code you run is the code you can read here.
+
+## 💻 Run from the Source Code
+
+For people comfortable with a terminal, or on a computer the desktop app doesn't support yet (Linux, older Intel Macs). The launcher scripts set everything up. If you already use Docker, see [Run with Docker](#run-with-docker).
 
 ### What You'll Need
 
@@ -137,20 +169,28 @@ The sections below cover each part in more detail.
 
 ## 💾 Your Data
 
-Everything you enter is stored in two places inside the project folder:
+Everything you enter stays on your computer. **Settings** in JobTrack shows exactly where.
+
+**Desktop app:** everything is in one folder. Click **Open data folder** in the JobTrack window to see it.
+
+| Computer | Data folder |
+|----------|-------------|
+| Windows | `%APPDATA%\JobTrack` (usually `C:\Users\<you>\AppData\Roaming\JobTrack`) |
+| Mac | `~/Library/Application Support/JobTrack` |
+
+**From the source code:**
 
 | What | Where | With Docker |
 |------|-------|-------------|
 | Jobs, interviews, contacts, status history, resume text | `jobtrack.db` | `data/jobtrack.db` |
 | Uploaded resume files | `uploads/resumes/` | `uploads/resumes/` |
+| API key saved in Settings | `settings.json` | `data/settings.json` |
 
-Your API key is kept in the `.env` file.
+**Back up:** quit JobTrack, then copy the data folder (desktop app), or `jobtrack.db`, `settings.json` and the `uploads` folder (source code), somewhere safe.
 
-**Back up:** stop JobTrack, then copy `jobtrack.db` and the `uploads` folder somewhere safe.
+**Update to a new version:** desktop app: download the new version and open it; your data folder stays where it is. Source code: download the new version into a new folder, copy `jobtrack.db`, `settings.json`, the `uploads` folder and `.env` into it, and start it as usual (or run `git pull` if you cloned it). Either way, the data is upgraded automatically on the next start, so keep a backup until you have checked the new version.
 
-**Update to a new version:** download the new version into a new folder, copy `jobtrack.db`, the `uploads` folder and `.env` into it, and start it as usual. If you cloned the project with git, run `git pull` instead. The database is upgraded automatically on the next start, so keep a backup of the old folder until you have checked the new one.
-
-**Start over:** stop JobTrack and delete `jobtrack.db`. This erases all your jobs.
+**Start over:** quit JobTrack and delete `jobtrack.db` (in the data folder for the desktop app). This erases all your jobs.
 
 ---
 
@@ -159,12 +199,14 @@ Your API key is kept in the `.env` file.
 ### Is my data private?
 Everything runs on your computer. Your resumes and job data are stored locally (see [Your Data](#-your-data)) and are only sent to Anthropic's AI when you click analyze, generate or import.
 
-JobTrack has no login, and the launcher scripts make it reachable from other devices on the same network. Use it on a network you trust.
+JobTrack has no login. The desktop app only answers on your own computer. The launcher scripts make it reachable from other devices on the same network, so use them on a network you trust.
 
 ### Do I need to pay for the AI?
 Job tracking is free and needs no account. The AI features use your own Anthropic API key and are billed by Anthropic per use. What each analysis or cover letter costs depends on the model and on how long your resume and the job description are; see [Anthropic's pricing](https://platform.claude.com/docs/en/about-claude/pricing).
 
-To spend less, set `ANTHROPIC_MODEL=claude-sonnet-5-5` in the `.env` file. It costs about half as much per request as the default model.
+To use the AI features, create a key at https://platform.claude.com/settings/keys and paste it in JobTrack's **Settings**. JobTrack checks it with Anthropic before saving it.
+
+When running from the source code, you can spend less by setting `ANTHROPIC_MODEL=claude-sonnet-5-5` in the `.env` file. It costs about half as much per request as the default model.
 
 ### The ATS score seems low - is that bad?
 Not necessarily! The score shows keyword match percentage. Even 60-70% can be good, but the advice is to reach 85%. Focus on the "missing keywords" and suggestions to improve.
@@ -173,24 +215,31 @@ Not necessarily! The score shows keyword match percentage. Even 60-70% can be go
 Job tracking and resume storage work offline. AI features (ATS analysis, cover letter generation) require internet.
 
 ### Something's not working!
+**Desktop app**
+1. If the AI features fail, open **Settings** and check the status line and your key.
+2. If JobTrack doesn't open or shows an error, look at `jobtrack.log` in the data folder (see [Your Data](#-your-data)) and attach it to your bug report.
+
+**From the source code**
 1. Make sure Python 3.11 or newer is installed: open a terminal/command prompt and type `python --version` (`python3 --version` on Mac/Linux)
-2. If the AI features fail, check your API key is correct in the `.env` file
+2. If the AI features fail, open **Settings** and check the status line and your key
 3. If installing fails, delete the `.venv` folder inside the project and start the launcher again
 4. As a last resort, delete the database file and restart. **This erases all your data.** The file is `jobtrack.db` in the project folder, or `data/jobtrack.db` when running with Docker
-5. [Report a bug](https://github.com/gabrielanot/jobtrack/issues)
+
+[Report a bug](https://github.com/gabrielanot/jobtrack/issues)
 
 ---
 
 ## ⚙️ Configuration
 
-Settings are read from a `.env` file in the project folder (see `.env.example`):
+The API key is normally set in JobTrack's **Settings** page. When running from the source code, settings can also be read from a `.env` file in the project folder (see `.env.example`):
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `ANTHROPIC_API_KEY` | - | Enables the AI features (ATS analysis, cover letters, URL import). Job tracking works without it. |
+| `ANTHROPIC_API_KEY` | - | Enables the AI features (ATS analysis, cover letters, URL import). Job tracking works without it. A key saved in Settings takes precedence. |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for the AI features. `claude-sonnet-5-5` costs less per request. |
 | `DATABASE_PATH` | `jobtrack.db` | Where the SQLite database is stored. |
 | `UPLOAD_DIR` | `uploads/resumes` | Where uploaded resume files are stored. |
+| `SETTINGS_PATH` | `settings.json` next to the database | Where the API key saved in Settings is stored. |
 
 ## 📁 Project Structure
 
@@ -207,9 +256,12 @@ jobtrack/
 │       ├── tracking.py       # Status history and funnel statistics
 │       ├── ats_service.py    # Claude AI features
 │       ├── file_service.py   # Resume parsing
+│       ├── user_settings.py  # Settings saved from the app (API key)
+│       ├── desktop.py        # Desktop app: data folder, window, self-test
 │       └── routers/          # API endpoints, one module per resource
 ├── frontend/
 │   └── index.html            # Web interface
+├── packaging/                # Desktop app build recipe (PyInstaller)
 ├── tests/                    # API and database tests
 ├── start.bat                 # Windows launcher
 ├── start.sh                  # Mac/Linux launcher
@@ -271,6 +323,8 @@ Interactive documentation is available at http://localhost:8000/docs while the a
 | `/api/contacts/{id}` | PUT, DELETE | Update/delete contact |
 | `/api/stats` | GET | Counts by status, recent activity and the application funnel |
 | `/api/meta` | GET | Allowed stages, interview types and outcomes |
+| `/api/settings` | GET | AI setup status and the data folder |
+| `/api/settings/api-key` | PUT, DELETE | Check and save, or remove, the Anthropic API key |
 | `/api/resumes` | GET, POST | List/create resumes |
 | `/api/resumes/upload` | POST | Upload resume file |
 | `/api/resumes/{id}/content` | GET | Get resume text |
