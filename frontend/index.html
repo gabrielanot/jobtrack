@@ -40,6 +40,10 @@
         <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></symbol>
         <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
         <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
         <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
     </svg>
 
@@ -91,6 +95,11 @@
             </nav>
 
             <div class="sidebar-footer">
+                <nav aria-label="Preferences">
+                    <a class="nav-link" href="#/settings" data-route="settings">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings
+                    </a>
+                </nav>
                 <p class="ai-status" id="ai-status" data-state="unknown">Checking AI…</p>
                 <button type="button" class="btn btn-ghost theme-toggle" id="theme-toggle" aria-pressed="false">
                     <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>
@@ -105,7 +114,7 @@
                     <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
                     <div>
                         <p><strong>Can't reach the JobTrack server.</strong></p>
-                        <p>Make sure it's running (<code>./start.sh</code> or <code>start.bat</code>), then reload this page.</p>
+                        <p>Make sure JobTrack is still running, then reload this page.</p>
                     </div>
                 </div>
 
@@ -121,27 +130,41 @@
                         </button>
                     </div>
 
-                    <div class="card onboarding" id="onboarding" hidden>
-                        <h2 class="card-title">Welcome to JobTrack</h2>
-                        <p class="page-subtitle">Three steps to get the most out of it.</p>
-                        <ol class="onboarding-steps">
-                            <li>
-                                <h3>Add a job you're interested in</h3>
-                                <p>Paste a posting URL to fill in the details, or type them yourself.</p>
-                                <button type="button" class="btn btn-primary btn-sm" data-action="add-job">Add your first job</button>
+                    <section class="card welcome" id="welcome" aria-labelledby="h-welcome" hidden>
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title" id="h-welcome">Welcome to JobTrack</h2>
+                                <p class="page-subtitle">Keep every application, interview and contact in one place. Three steps to get going:</p>
+                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" data-action="hide-welcome">Hide this</button>
+                        </div>
+                        <ol class="checklist">
+                            <li data-step="job">
+                                <span class="check" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-check"/></svg></span>
+                                <div class="step-text">
+                                    <h3>Add a job you're interested in <span class="visually-hidden step-state"></span></h3>
+                                    <p>The company and the role are enough to start. Paste a posting link to fill in the rest.</p>
+                                </div>
+                                <button type="button" class="btn btn-primary btn-sm" data-action="add-job">Add a job</button>
                             </li>
-                            <li>
-                                <h3>Upload your resume</h3>
-                                <p>PDF, DOCX or TXT. You can keep several versions.</p>
-                                <a class="btn btn-secondary btn-sm" href="#/resumes">Upload a resume</a>
+                            <li data-step="applied">
+                                <span class="check" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-check"/></svg></span>
+                                <div class="step-text">
+                                    <h3>Keep it up to date <span class="visually-hidden step-state"></span></h3>
+                                    <p>When you apply, change the job's status. Open it to log interviews and the people you talk to.</p>
+                                </div>
+                                <a class="btn btn-secondary btn-sm" href="#/jobs">Go to Jobs</a>
                             </li>
-                            <li>
-                                <h3>Tailor your application</h3>
-                                <p>Check how well your resume matches a job, then draft a cover letter.</p>
-                                <a class="btn btn-secondary btn-sm" href="#/ats">Try resume match</a>
+                            <li data-step="ai">
+                                <span class="check" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-check"/></svg></span>
+                                <div class="step-text">
+                                    <h3>Optional: turn on the AI features <span class="visually-hidden step-state"></span></h3>
+                                    <p>Check your resume against a job and draft cover letters, with your own Anthropic API key.</p>
+                                </div>
+                                <a class="btn btn-secondary btn-sm" href="#/settings">Open Settings</a>
                             </li>
                         </ol>
-                    </div>
+                    </section>
 
                     <div id="dashboard-content">
                         <div class="stats" role="list" aria-label="Summary">
@@ -289,10 +312,8 @@
 
                     <div class="banner" data-ai-banner hidden>
                         <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-                        <div>
-                            <p><strong>AI features are turned off.</strong> Add your Anthropic API key to use them.</p>
-                            <p>Run <code>./start.sh setup</code> (or set <code>ANTHROPIC_API_KEY</code> in <code>.env</code>) and restart JobTrack.</p>
-                        </div>
+                        <p><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</p>
+                        <a class="btn btn-secondary btn-sm banner-action" href="#/settings">Open Settings</a>
                     </div>
 
                     <div class="tool-layout">
@@ -380,10 +401,8 @@
 
                     <div class="banner" data-ai-banner hidden>
                         <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-                        <div>
-                            <p><strong>AI features are turned off.</strong> Add your Anthropic API key to use them.</p>
-                            <p>Run <code>./start.sh setup</code> (or set <code>ANTHROPIC_API_KEY</code> in <code>.env</code>) and restart JobTrack.</p>
-                        </div>
+                        <p><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</p>
+                        <a class="btn btn-secondary btn-sm banner-action" href="#/settings">Open Settings</a>
                     </div>
 
                     <div class="tool-layout">
@@ -470,6 +489,65 @@
                         </section>
                     </div>
                 </section>
+                <!-- ============ Settings ============ -->
+                <section class="page" id="page-settings" data-title="Settings" aria-labelledby="h-settings" hidden>
+                    <div class="page-header">
+                        <div>
+                            <h1 class="page-title" id="h-settings" tabindex="-1">Settings</h1>
+                            <p class="page-subtitle">Set up the AI features and see where your data is kept.</p>
+                        </div>
+                    </div>
+
+                    <div class="settings-stack">
+                        <section class="card" aria-labelledby="h-settings-ai">
+                            <h2 class="card-title" id="h-settings-ai">AI features</h2>
+                            <p class="settings-text">Resume match, cover letters and job import use Claude, Anthropic's AI. They need your own Anthropic API key, and Anthropic bills what you use to your account. Everything else in JobTrack works without one.</p>
+
+                            <div class="status-line" id="settings-ai-status" data-state="unknown" role="status">
+                                <span class="status-dot" aria-hidden="true"></span>
+                                <span id="settings-ai-text">Checking…</span>
+                            </div>
+                            <dl class="settings-facts" id="settings-ai-facts" hidden>
+                                <div><dt>Key</dt><dd id="settings-key-desc"></dd></div>
+                                <div><dt>Model</dt><dd id="settings-model"></dd></div>
+                            </dl>
+
+                            <form id="api-key-form" novalidate>
+                                <div class="field">
+                                    <label class="label" for="api-key-input" id="api-key-label">Anthropic API key</label>
+                                    <div class="key-row">
+                                        <input type="password" class="input mono" id="api-key-input" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="api-key-hint api-key-input-error">
+                                        <button type="button" class="btn btn-secondary btn-icon" id="api-key-reveal" aria-pressed="false" aria-label="Show key" title="Show key">
+                                            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-eye"/></svg>
+                                        </button>
+                                        <button type="submit" class="btn btn-primary" id="api-key-save">Save key</button>
+                                    </div>
+                                    <p class="field-error" id="api-key-input-error" hidden></p>
+                                    <p class="hint" id="api-key-hint">Create a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">platform.claude.com/settings/keys<span class="visually-hidden"> (opens in a new tab)</span></a>, then paste it here. It is kept on this computer only, and JobTrack checks it with Anthropic before saving.</p>
+                                </div>
+                            </form>
+                            <div class="form-actions" id="api-key-remove-row" hidden>
+                                <button type="button" class="btn btn-danger-ghost btn-sm" data-action="remove-api-key">
+                                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-trash"/></svg>Remove saved key
+                                </button>
+                            </div>
+                        </section>
+
+                        <section class="card" aria-labelledby="h-settings-data">
+                            <h2 class="card-title" id="h-settings-data">Your data</h2>
+                            <p class="settings-text">Your jobs, interviews, contacts, resumes and saved key are kept in this folder on your computer. To back them up, copy the folder somewhere safe.</p>
+                            <code class="path-box" id="settings-data-folder">…</code>
+                            <div class="btn-row" style="margin-top: 0.75rem;">
+                                <button type="button" class="btn btn-secondary btn-sm" data-action="open-data-folder" id="open-folder-btn" hidden>
+                                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder"/></svg>Open data folder
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm" data-action="copy-data-folder">
+                                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy folder path
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+                </section>
             </div>
         </main>
     </div>
@@ -495,6 +573,7 @@
                             </button>
                         </div>
                         <p class="hint" id="job-import-hint">Reads the page with AI and fills in the fields below. Some sites, like LinkedIn, block this; paste the description instead.</p>
+                        <p class="hint" id="job-import-off" hidden>To fill in a job from its link, turn on the AI features in <a href="#/settings" data-action="go-settings">Settings</a>. You can type the details below.</p>
                     </div>
                 </div>
 

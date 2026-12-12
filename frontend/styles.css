@@ -360,7 +360,9 @@ ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
 .banner .icon { color: var(--amber-fg); margin-top: 0.125rem; }
 .banner.error { background: var(--danger-soft); }
 .banner.error .icon { color: var(--danger); }
+.banner p { flex: 1; }
 .banner p + p { margin-top: 0.25rem; }
+.banner-action { flex: none; align-self: center; }
 .banner code { font-family: var(--font-mono); font-size: 0.85em; }
 
 /* ---------- Buttons ---------- */
@@ -659,36 +661,65 @@ legend { padding: 0; }
 .empty p + p, .empty p + .btn-row { margin-top: 0.5rem; }
 .empty .btn-row { justify-content: center; margin-top: 1rem; }
 
-.onboarding { padding: 1.75rem; }
-.onboarding-steps {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    margin-top: 1.25rem;
-    counter-reset: step;
-    list-style: none;
-    padding: 0;
-}
-.onboarding-steps li {
-    counter-increment: step;
+/* Welcome checklist (first start) */
+.welcome { background: linear-gradient(180deg, var(--accent-soft), var(--surface) 70%); }
+.welcome + #dashboard-content { margin-top: 1.25rem; }
+.checklist { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
+.checklist li {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.875rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    padding: 1rem;
+    background: var(--surface);
 }
-.onboarding-steps li::before {
-    content: counter(step);
+.checklist .check {
+    flex: none;
     display: grid;
     place-items: center;
     width: 1.75rem; height: 1.75rem;
     border-radius: 50%;
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    font-weight: 700;
-    font-size: 0.875rem;
-    margin-bottom: 0.5rem;
+    border: 2px solid var(--border-strong);
+    color: transparent;
 }
-.onboarding-steps h3 { font-size: 0.9375rem; margin-bottom: 0.25rem; }
-.onboarding-steps p { font-size: 0.875rem; color: var(--text-2); margin-bottom: 0.75rem; }
+.checklist li.done .check { background: var(--success); border-color: var(--success); color: var(--surface); }
+.checklist .step-text { flex: 1; min-width: 0; }
+.checklist h3 { font-size: 0.9375rem; }
+.checklist p { font-size: 0.875rem; color: var(--text-2); }
+.checklist li.done h3 { color: var(--text-2); }
+
+/* ---------- Settings ---------- */
+
+.settings-stack { display: flex; flex-direction: column; gap: 1.25rem; max-width: 46rem; }
+.settings-stack > .card + .card { margin-top: 0; }
+.settings-text { color: var(--text-2); margin: 0.5rem 0 1rem; }
+
+.status-line { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; margin-bottom: 0.75rem; }
+.status-dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--text-3); flex: none; }
+.status-line[data-state="on"] .status-dot { background: var(--success); }
+.status-line[data-state="off"] .status-dot { background: var(--warning); }
+
+.settings-facts { display: grid; gap: 0.25rem; margin: 0 0 1.25rem; font-size: 0.875rem; }
+.settings-facts div { display: flex; gap: 0.75rem; }
+.settings-facts dt { color: var(--text-3); min-width: 3.5rem; }
+.settings-facts dd { margin: 0; color: var(--text); }
+
+.key-row { display: flex; gap: 0.5rem; }
+.key-row .input { flex: 1; min-width: 0; }
+.input.mono { font-family: var(--font-mono); font-size: 0.875rem; }
+
+.path-box {
+    display: block;
+    padding: 0.75rem 1rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
 
 /* ---------- Tables ---------- */
 
@@ -1025,7 +1056,6 @@ details.disclosure[open] > summary { margin-bottom: 0.5rem; }
     }
 
     .main { margin-left: 0; padding-top: 1.25rem; }
-    .onboarding-steps { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 640px) {
@@ -1038,6 +1068,12 @@ details.disclosure[open] > summary { margin-bottom: 0.5rem; }
     .toolbar .field, .toolbar .search { min-width: 100%; }
     .toolbar-count { margin-left: 0; padding-bottom: 0; }
     .import-row { flex-direction: column; }
+    .checklist li { flex-wrap: wrap; align-items: flex-start; }
+    .checklist .step-text { flex-basis: calc(100% - 2.625rem); }
+    .checklist .btn { margin-left: 2.625rem; }
+    .key-row { flex-wrap: wrap; }
+    .key-row .input { flex-basis: calc(100% - 3rem); }
+    .banner { flex-wrap: wrap; }
     .score { flex-direction: column; text-align: center; }
 
     /* Tables reflow into labelled cards */

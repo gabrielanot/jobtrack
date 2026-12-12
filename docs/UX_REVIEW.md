@@ -57,6 +57,14 @@ December 2026. Covers the web interface in `frontend/` and the API it relies on.
 - **Visual system:** design tokens with light and dark themes, following the OS setting, with a toggle that is remembered. All text meets AA in both themes, including status badges and the primary button. System fonts mean no third-party requests. Styles also cover reduced motion, forced colors and print.
 - **Code:** markup, styles and script live in `index.html`, `styles.css` and `app.js`, served from `/static`. The script has no inline handlers; it uses `data-action` delegation.
 
+- **Settings and first start** (ported from the desktop-app work into this design):
+  - **Settings page:** shows whether AI is on, where the key comes from (saved here, ending in its last 4 characters, or set up outside JobTrack) and the model.
+  - **Key form:** a masked key field with a show/hide toggle. Anthropic checks the key before it is saved, and a rejected key gets its message under the field, with what you typed kept.
+  - **Removing the key:** asks first.
+  - **Your data:** shows the data folder with a copy button. "Open data folder" appears only in the desktop app, detected by asking its POST-only address with GET: 405 there, 404 elsewhere.
+  - **Welcome checklist:** stays until a job is added and applied to, or until it is hidden. Each step says "(done)" or "(to do)" to screen readers.
+  - **AI-off notices:** point to Settings instead of `.env`. In the Add job dialog, the URL import becomes a link to Settings, and it asks before discarding a started job.
+
 ### API
 
 - `GET /api/meta` adds `ai_enabled`.

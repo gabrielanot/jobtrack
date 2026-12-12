@@ -12,7 +12,8 @@
 const IN_PROGRESS_STAGES = ['applied', 'screening', 'interviewing'];
 const OFFER_STAGES = ['offer', 'accepted'];
 
-const ROUTES = ['dashboard', 'jobs', 'resumes', 'ats', 'cover-letter'];
+const ROUTES = ['dashboard', 'jobs', 'resumes', 'ats', 'cover-letter', 'settings'];
+const WELCOME_HIDDEN_KEY = 'jobtrack.welcomeHidden';
 
 const state = {
     meta: { stages: [], interview_types: [], interview_outcomes: [], ai_enabled: false },
@@ -44,6 +45,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     initResumes();
     initAts();
     initCoverLetter();
+    initSettings();
     document.addEventListener('click', onActionClick);
 
     await loadMeta();
@@ -167,6 +169,7 @@ function route() {
         resumes: loadResumes,
         ats: loadAtsOptions,
         'cover-letter': loadCoverLetterOptions,
+        settings: loadSettings,
     };
     loaders[name]();
 }
@@ -202,12 +205,13 @@ function setAiStatus(stateName, text) {
 }
 
 function setAiAvailability(enabled) {
+    state.meta.ai_enabled = enabled;
     setAiStatus(enabled ? 'on' : 'off', enabled ? 'AI features on' : 'AI features off');
     $$('[data-ai-banner]').forEach(banner => { banner.hidden = enabled; });
     $$('[data-ai-action]').forEach(button => { button.disabled = !enabled; });
-    $('#job-import-hint').textContent = enabled
-        ? 'Reads the page with AI and fills in the fields below. Some sites, like LinkedIn, block this; paste the description instead.'
-        : 'Needs an Anthropic API key. Run ./start.sh setup and restart JobTrack to turn it on.';
+    // Without AI the URL import can't work: say where to turn it on instead of showing a dead field
+    $$('#import-box .label, #import-box .import-row, #job-import-hint').forEach(element => { element.hidden = !enabled; });
+    $('#job-import-off').hidden = enabled;
 }
 
 // ==========================================================================
@@ -216,6 +220,7 @@ function setAiAvailability(enabled) {
 
 function onActionClick(event) {
     const target = event.target.closest('[data-action]');
+    if (target?.tagName === 'A') event.preventDefault();
     if (!target) return;
     const id = Number(target.dataset.id);
 
@@ -239,6 +244,11 @@ function onActionClick(event) {
         'copy-content': () => copyText($('#content-text').textContent),
         'copy-letter': () => copyText($('#cl-output').value),
         'download-letter': downloadLetter,
+        'hide-welcome': hideWelcome,
+        'go-settings': goToSettingsFromJobForm,
+        'remove-api-key': removeApiKey,
+        'open-data-folder': openDataFolder,
+        'copy-data-folder': () => copyText($('#settings-data-folder').textContent),
     };
     actions[target.dataset.action]?.();
 }
@@ -256,10 +266,10 @@ async function loadDashboard() {
         ]);
         state.jobs = jobs;
 
+        const welcomeShown = renderWelcome(stats);
         const empty = stats.total_jobs === 0;
-        $('#onboarding').hidden = !empty;
-        $('#dashboard-content').hidden = empty;
-        if (empty) return;
+        // A brand-new install shows only the checklist; once it's hidden, the empty dashboard explains itself
+        $('#dashboard-content').hidden = empty && welcomeShown;
 
         const count = stages => stages.reduce((sum, stage) => sum + (stats.by_status[stage] || 0), 0);
         const open = jobs.filter(job => !isClosed(job.status)).length;
@@ -278,6 +288,33 @@ async function loadDashboard() {
     } catch (error) {
         toast(`Couldn't load the dashboard: ${error.message}`, 'error');
     }
+}
+
+/** Show the first-start checklist until the user has a job they applied to, or hides it. Returns whether it shows. */
+function renderWelcome(stats) {
+    const steps = {
+        job: stats.total_jobs > 0,
+        applied: ((stats.funnel || [])[0]?.count || 0) > 0,
+        ai: state.meta.ai_enabled,
+    };
+    Object.entries(steps).forEach(([step, done]) => {
+        const item = $(`#welcome [data-step="${step}"]`);
+        item.classList.toggle('done', done);
+        $('.step-state', item).textContent = done ? '(done)' : '(to do)';
+    });
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(WELCOME_HIDDEN_KEY) === 'yes'; } catch (e) { /* private mode */ }
+    const show = !(steps.job && steps.applied) && !dismissed;
+    $('#welcome').hidden = !show;
+    return show;
+}
+
+function hideWelcome() {
+    try { localStorage.setItem(WELCOME_HIDDEN_KEY, 'yes'); } catch (e) { /* private mode */ }
+    $('#welcome').hidden = true;
+    $('#dashboard-content').hidden = false;
+    toast('Checklist hidden. You can find everything in the menu.', 'info');
+    $('#h-dashboard').focus();
 }
 
 function renderUpcoming(interviews) {
@@ -536,6 +573,13 @@ function initJobForm() {
             closeDialog('job-dialog');
         }
     });
+}
+
+async function goToSettingsFromJobForm() {
+    if (jobFormDirty && !await confirmDialog({ title: 'Discard changes?', message: "The job you started hasn't been saved.", confirm: 'Discard and open Settings' })) return;
+    jobFormDirty = false;
+    closeDialog('job-dialog', false);
+    navigate('settings');
 }
 
 async function openJobForm(jobId, opener) {
@@ -1249,6 +1293,119 @@ function downloadLetter() {
     link.download = `Cover letter - ${company.replace(/[\\/:*?"<>|]/g, '')}.txt`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// ==========================================================================
+// Settings
+// ==========================================================================
+
+function initSettings() {
+    $('#api-key-form').addEventListener('submit', event => { event.preventDefault(); saveApiKey(); });
+    const reveal = $('#api-key-reveal');
+    reveal.addEventListener('click', () => {
+        const show = reveal.getAttribute('aria-pressed') !== 'true';
+        $('#api-key-input').type = show ? 'text' : 'password';
+        reveal.setAttribute('aria-pressed', String(show));
+        reveal.setAttribute('aria-label', show ? 'Hide key' : 'Show key');
+        reveal.title = show ? 'Hide key' : 'Show key';
+    });
+}
+
+async function loadSettings() {
+    try {
+        renderSettings(await api('/api/settings'));
+    } catch (error) {
+        setText('#settings-ai-text', `Couldn't load settings: ${error.message}`);
+    }
+    detectDesktop();
+}
+
+function renderSettings(settings) {
+    const ai = settings.ai;
+    setAiAvailability(ai.configured);
+
+    $('#settings-ai-status').dataset.state = ai.configured ? 'on' : 'off';
+    setText('#settings-ai-text', ai.configured ? 'The AI features are on' : 'The AI features are off');
+
+    $('#settings-ai-facts').hidden = !ai.configured;
+    setText('#settings-key-desc', ai.source === 'app'
+        ? `Saved in JobTrack, ending in …${ai.key_ending}`
+        : 'Set up on this computer outside JobTrack. A key saved here replaces it.');
+    setText('#settings-model', ai.model || '—');
+
+    $('#api-key-label').textContent = ai.source === 'app' ? 'Replace the saved key' : 'Anthropic API key';
+    $('#api-key-remove-row').hidden = ai.source !== 'app';
+    setText('#settings-data-folder', settings.data_folder);
+}
+
+async function saveApiKey() {
+    const input = $('#api-key-input');
+    clearErrors($('#api-key-form'));
+    const key = input.value.trim();
+    if (!key) return showErrors([['api-key-input', 'Paste your API key first.']]);
+
+    const button = $('#api-key-save');
+    setBusy(button, true, 'Checking key…');
+    try {
+        const result = await api('/api/settings/api-key', 'PUT', { api_key: key });
+        input.value = '';
+        input.type = 'password';
+        $('#api-key-reveal').setAttribute('aria-pressed', 'false');
+        renderSettings(result);
+        toast(result.verified
+            ? 'Key saved. The AI features are on.'
+            : "Key saved, but Anthropic couldn't be reached to check it. Check your internet connection.",
+        result.verified ? 'success' : 'info');
+    } catch (error) {
+        // A rejected key is a problem with what was typed: show it on the field
+        showErrors([['api-key-input', error.message]]);
+    } finally {
+        setBusy(button, false);
+    }
+}
+
+async function removeApiKey() {
+    const ok = await confirmDialog({
+        title: 'Remove the saved key?',
+        message: 'Resume match, cover letters and job import stop working until you add a key again.',
+        confirm: 'Remove key',
+    });
+    if (!ok) return $('[data-action="remove-api-key"]').focus();
+    try {
+        renderSettings(await api('/api/settings/api-key', 'DELETE'));
+        toast('Saved key removed', 'success');
+        $('#api-key-input').focus();
+    } catch (error) {
+        toast(`Couldn't remove the key: ${error.message}`, 'error');
+    }
+}
+
+/**
+ * "Open data folder" only works in the desktop app, which adds a POST route for it.
+ * Asking that address with GET answers 405 where the route exists and 404 where
+ * it doesn't, so the button only shows when it can work, without opening anything.
+ */
+async function detectDesktop() {
+    if (state.isDesktop === undefined) {
+        try {
+            state.isDesktop = (await fetch('/api/desktop/open-data-folder')).status === 405;
+        } catch (error) {
+            state.isDesktop = false;
+        }
+    }
+    $('#open-folder-btn').hidden = !state.isDesktop;
+}
+
+async function openDataFolder() {
+    try {
+        await api('/api/desktop/open-data-folder', 'POST');
+    } catch (error) {
+        toast("Couldn't open the folder. Copy its path and open it in your file manager.", 'error');
+    }
+}
+
+function setText(selector, text) {
+    $(selector).textContent = text;
 }
 
 // ==========================================================================
