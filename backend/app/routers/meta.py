@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from ..ats_service import is_configured
 from ..domain import CLOSED_STAGES, InterviewOutcome, InterviewType, Stage, options
 
 router = APIRouter(prefix="/api/meta", tags=["meta"])
@@ -16,4 +17,7 @@ def get_meta():
         ],
         "interview_types": options(InterviewType),
         "interview_outcomes": options(InterviewOutcome),
+        # Lets the UI explain up front that AI features need an API key,
+        # instead of letting the user fill a form only to get a 503.
+        "ai_enabled": is_configured(),
     }

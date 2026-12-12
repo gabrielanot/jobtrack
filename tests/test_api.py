@@ -98,6 +98,14 @@ def test_frontend_is_served(client):
     assert "JobTrack" in response.text
 
 
+def test_frontend_assets_are_served(client):
+    """The page's stylesheet and script are served from /static"""
+    page = client.get("/").text
+    for asset in ("/static/styles.css", "/static/app.js"):
+        assert asset in page
+        assert client.get(asset).status_code == 200
+
+
 def test_missing_job_returns_404(client):
     """Unknown ids are reported as 404 for every item operation"""
     assert client.get("/api/jobs/999").status_code == 404
@@ -115,3 +123,4 @@ def test_meta_lists_interview_vocabularies(client):
         "failed",
         "cancelled",
     ]
+    assert isinstance(meta["ai_enabled"], bool)

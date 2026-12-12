@@ -46,3 +46,24 @@ def test_update_resume_notes(client):
 def test_missing_resume_returns_404(client):
     assert client.get("/api/resumes/999").status_code == 404
     assert client.put("/api/resumes/999", json={"notes": "x"}).status_code == 404
+
+
+def test_delete_resume_removes_record_and_stored_file(client, upload_dir):
+    resume_id = upload(client).json()["id"]
+    assert len(list(upload_dir.iterdir())) == 1
+
+    assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
+    assert client.get(f"/api/resumes/{resume_id}").status_code == 404
+    assert list(upload_dir.iterdir()) == []
+    assert client.delete(f"/api/resumes/{resume_id}").status_code == 404
+
+
+def test_delete_resume_leaves_files_outside_the_upload_dir(client, tmp_path):
+    outside = tmp_path / "mine.pdf"
+    outside.write_bytes(b"%PDF")
+    resume_id = client.post(
+        "/api/resumes", json={"filename": "mine.pdf", "file_path": str(outside)}
+    ).json()["id"]
+
+    assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
+    assert outside.exists()

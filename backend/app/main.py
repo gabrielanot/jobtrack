@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .ats_service import AIServiceError, is_configured
 from .config import FRONTEND_DIR
@@ -60,6 +61,9 @@ def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
 def root():
     """Health check endpoint"""
     return {"message": "JobTrack API is running", "version": API_VERSION, "docs": "/docs"}
+
+
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
 @app.get("/", response_class=FileResponse)
