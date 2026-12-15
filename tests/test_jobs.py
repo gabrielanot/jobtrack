@@ -1,5 +1,6 @@
 """Job lifecycle tests."""
 
+import sqlite3
 import threading
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -344,3 +345,36 @@ def test_salary_error_echoes_only_the_salary(client):
     salary_error(response)
     assert response.json()["detail"][0]["input"] == {"salary_min": 200}
     assert "Long posting" not in response.text
+
+
+# ---------- A locked database ----------
+
+
+def test_an_update_that_cannot_get_the_write_lock_is_a_503(client, job_id, monkeypatch):
+    monkeypatch.setattr(db, "busy_timeout", 0.01)
+    holder = db.connect()
+    holder.execute("BEGIN IMMEDIATE")  # another writer holds the lock
+    try:
+        response = client.put(f"/api/jobs/{job_id}", json={"status": "applied"})
+    finally:
+        holder.rollback()
+        holder.close()
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "JobTrack is busy saving other changes. Try again in a moment."
+    )
+    assert response.headers["Retry-After"] == "1"
+    # Nothing was half-saved, and the job can be updated once the lock is free.
+    assert history(client, job_id) == [(None, "wishlist")]
+    assert set_status(client, job_id, "applied")["status"] == "applied"
+
+
+def test_other_database_errors_are_not_reported_as_busy(client, job_id, monkeypatch):
+    def broken(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(crud, "fetch_or_404", broken)
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        client.put(f"/api/jobs/{job_id}", json={"status": "applied"})

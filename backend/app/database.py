@@ -138,6 +138,10 @@ MIGRATIONS: tuple[str, ...] = (
 class Database:
     """Handle SQLite database operations"""
 
+    # Seconds a connection waits for another one's write lock before giving
+    # up with "database is locked" (sqlite3's own default).
+    busy_timeout: float = 5.0
+
     def __init__(self, db_path: str):
         self.db_path = db_path
 
@@ -145,7 +149,7 @@ class Database:
         """Open a connection with dict-like rows and foreign keys enforced."""
         # check_same_thread=False: FastAPI may run a request's dependency and
         # endpoint on different worker threads; each request has its own connection.
-        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn = sqlite3.connect(self.db_path, timeout=self.busy_timeout, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         # SQLite ignores foreign keys (and ON DELETE CASCADE) unless enabled per connection.
         conn.execute("PRAGMA foreign_keys = ON")

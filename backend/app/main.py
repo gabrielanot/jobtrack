@@ -4,6 +4,7 @@ Main entry point for the API
 """
 
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -88,6 +89,31 @@ for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
 def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
     """Report a failed AI request with the status and message the error carries."""
     return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+
+
+def is_database_busy(exc: sqlite3.OperationalError) -> bool:
+    """Whether SQLite gave up waiting for another connection's lock (SQLITE_BUSY)."""
+    return (
+        getattr(exc, "sqlite_errorname", None) == "SQLITE_BUSY" or str(exc) == "database is locked"
+    )
+
+
+@app.exception_handler(sqlite3.OperationalError)
+def database_busy_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+    """
+    Report a database that stayed locked as a temporary problem, not a crash.
+
+    A write waits for another request's lock for Database.busy_timeout
+    seconds; if that runs out, retrying later is the right answer. Any other
+    OperationalError is a real fault and is re-raised as usual.
+    """
+    if not is_database_busy(exc):
+        raise exc
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "JobTrack is busy saving other changes. Try again in a moment."},
+        headers={"Retry-After": "1"},
+    )
 
 
 @app.get("/api")
