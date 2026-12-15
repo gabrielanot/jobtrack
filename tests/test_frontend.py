@@ -85,7 +85,8 @@ process.stdout.write(JSON.stringify(result));
 
 def when_node_is_missing(environ) -> str:
     """What a test that needs Node does without it: "fail" in CI, else "skip"."""
-    return "fail" if environ.get("CI") else "skip"
+    in_ci = environ.get("CI", "").strip().lower() in {"true", "1", "yes"}
+    return "fail" if in_ci else "skip"
 
 
 def require_node() -> str:
@@ -265,7 +266,12 @@ def test_settings_page_says_why_the_ai_is_off(code, problem, expected):
 # ---------- Running these tests ----------
 
 
-def test_missing_node_fails_in_ci_and_is_skipped_elsewhere():
-    assert when_node_is_missing({"CI": "true"}) == "fail"
-    assert when_node_is_missing({}) == "skip"
-    assert when_node_is_missing({"CI": ""}) == "skip"
+@pytest.mark.parametrize("value", ["true", "TRUE", "True", "1", "yes", "Yes"])
+def test_missing_node_fails_in_ci(value):
+    assert when_node_is_missing({"CI": value}) == "fail"
+
+
+@pytest.mark.parametrize("value", [None, "", "false", "FALSE", "0", "no", "off"])
+def test_missing_node_is_skipped_outside_ci(value):
+    environ = {} if value is None else {"CI": value}
+    assert when_node_is_missing(environ) == "skip"
