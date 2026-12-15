@@ -123,3 +123,26 @@ def test_delete_never_removes_a_directory(client, upload_dir):
 
     assert client.delete(f"/api/resumes/{resume_id}").status_code == 204
     assert folder.is_dir()
+
+
+@pytest.mark.parametrize(
+    ("filename", "content"),
+    [("broken.pdf", b"not a pdf"), ("broken.docx", b"not a docx"), ("old.pdf", b"%PDF-1.4 cut")],
+)
+def test_upload_of_a_damaged_file_is_refused_not_a_server_error(client, filename, content):
+    response = client.post("/api/resumes/upload", files={"file": (filename, content)})
+    assert response.status_code == 400
+    assert "could not be read" in response.json()["detail"]
+
+
+def test_upload_keeps_accented_letters_of_a_latin1_text_file(client, upload_dir):
+    content = "Café résumé, São Paulo".encode("cp1252")
+    response = client.post("/api/resumes/upload", files={"file": ("cv.txt", content)})
+    assert response.status_code == 201
+    assert response.json()["content_preview"] == "Café résumé, São Paulo"
+
+
+def test_upload_reads_utf8_text_with_a_byte_order_mark(client, upload_dir):
+    content = "﻿Café".encode()
+    response = client.post("/api/resumes/upload", files={"file": ("cv.txt", content)})
+    assert response.json()["content_preview"] == "Café"
