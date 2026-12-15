@@ -3,7 +3,8 @@ Frontend logic tests.
 
 app.js is plain JavaScript with no build step, so these run it in Node with
 a minimal stand-in for the page: just enough to check what the AI status
-code shows. Skipped where Node is not installed.
+code shows. The AI-off messages are built from the real index.html, so the
+tests also cover the markup. Skipped where Node is not installed.
 """
 
 import json
@@ -19,23 +20,61 @@ NODE = shutil.which("node")
 
 # Loads app.js into a sandbox whose document hands out stand-in elements by
 # selector, runs the test's code there, and prints what it returns as JSON.
+# build() turns a tree parsed from index.html into stand-in elements that
+# support querySelector('[data-...]') and textContent; writing innerHTML
+# throws, since server text must never be parsed as markup.
 HARNESS = r"""
 const fs = require('fs');
 const vm = require('vm');
 const [appPath, testCode] = process.argv.slice(1);
 
-function element(html = '') {
-    return { hidden: false, disabled: false, dataset: {}, innerHTML: html,
-             get textContent() { return this.innerHTML; },
-             set textContent(text) { this.innerHTML = text; } };
+function element(text = '') {
+    return { hidden: false, disabled: false, dataset: {}, textContent: text };
 }
+
+function build(node) {
+    if (typeof node === 'string') return node;
+    const built = {
+        tag: node.tag,
+        attrs: node.attrs,
+        hidden: 'hidden' in node.attrs,
+        dataset: {},
+        children: node.children.map(build),
+        get textContent() {
+            return this.children.map(c => typeof c === 'string' ? c : c.textContent).join('');
+        },
+        set textContent(text) { this.children = [text]; },
+        get innerHTML() { throw new Error('innerHTML read'); },
+        set innerHTML(html) { throw new Error('innerHTML written'); },
+        querySelector(selector) {
+            const name = selector.slice(1, -1);  // '[data-x]' -> 'data-x'
+            for (const child of this.children) {
+                if (typeof child === 'string') continue;
+                if (name in child.attrs) return child;
+                const found = child.querySelector(selector);
+                if (found) return found;
+            }
+            return null;
+        },
+    };
+    return built;
+}
+
+// What a reader sees: hidden parts left out, links as [text](href).
+function visible(node) {
+    if (typeof node === 'string') return node;
+    if (node.hidden) return '';
+    const text = node.children.map(visible).join('');
+    return node.tag === 'a' ? `[${text}](${node.attrs.href})` : text;
+}
+
 const elements = {};
 const document = {
     addEventListener() {},
     querySelector(selector) { return (elements[selector] ||= [element()])[0]; },
     querySelectorAll(selector) { return elements[selector] || []; },
 };
-const context = vm.createContext({ document, elements, element, console });
+const context = vm.createContext({ document, elements, element, build, visible, console });
 vm.runInContext(fs.readFileSync(appPath, 'utf8'), context);
 const result = vm.runInContext(`(() => { ${testCode} })()`, context);
 process.stdout.write(JSON.stringify(result));
@@ -47,7 +86,11 @@ MODEL_PROBLEM = (
     "The AI features are off because ANTHROPIC_MODEL is set to 'foo', which JobTrack does "
     "not support. Set ANTHROPIC_MODEL to one of claude-opus-5-5, ..."
 )
-BANNER = "<strong>The AI features are off.</strong> Add your Anthropic API key in Settings."
+BANNER = "The AI features are off. Add your Anthropic API key in Settings to use this page."
+IMPORT_HINT = (
+    "To fill in a job from its link, turn on the AI features in [Settings](#/settings). "
+    "You can type the details below."
+)
 
 
 def run(code: str):
@@ -90,59 +133,99 @@ def test_saving_a_key_while_the_model_is_unsupported_says_the_ai_is_still_off():
     }
 
 
-# ---------- Banners and hints (R1) ----------
+# ---------- Banners and hints (R1, N5) ----------
 
 
-def availability(enabled, code, problem) -> dict:
-    """Run setAiAvailability on a banner and the import hint, and return their text."""
-    return run(
-        f"""
-        const banner = element({json.dumps(BANNER)});
-        const hint = element('To fill in a job, turn on the AI in <a>Settings</a>.');
-        hint.dataset.aiProblemSuffix = ' You can type the details below.';
-        elements['[data-ai-problem]'] = [banner, hint];
-        setAiAvailability({json.dumps(enabled)}, {json.dumps(code)}, {json.dumps(problem)});
-        const shown = {{ banner: banner.innerHTML, hint: hint.innerHTML }};
-        setAiAvailability(false, 'no_key', 'AI features are not set up yet.');
-        shown.bannerAfterwards = banner.innerHTML;
-        shown.hintAfterwards = hint.innerHTML;
-        return shown;
-        """
-    )
+class AiOffMessages(HTMLParser):
+    """The elements of index.html marked data-ai-off, as trees of tags, attributes and text."""
+
+    VOID = frozenset({"input", "br", "img", "use", "meta", "link"})
+
+    def __init__(self):
+        super().__init__()
+        self.found = []
+        self._open = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        node = {"tag": tag, "attrs": dict(attrs), "children": []}
+        if self._open:
+            self._open[-1]["children"].append(node)
+        elif "data-ai-off" in node["attrs"]:
+            self.found.append(node)
+        else:
+            return
+        self._open.append(node)
+
+    def handle_endtag(self, tag):
+        if self._open and self._open[-1]["tag"] == tag:
+            self._open.pop()
+
+    def handle_data(self, data):
+        if self._open:
+            self._open[-1]["children"].append(data)
 
 
-def test_banners_and_hints_show_an_unsupported_model():
-    shown = availability(False, "unsupported_model", MODEL_PROBLEM)
-
-    assert shown["banner"] == MODEL_PROBLEM
-    assert shown["hint"] == f"{MODEL_PROBLEM} You can type the details below."
-    # Once the problem is only the key again, the page's own wording comes back.
-    assert shown["bannerAfterwards"] == BANNER
-    assert shown["hintAfterwards"] == "To fill in a job, turn on the AI in <a>Settings</a>."
+def ai_off_messages():
+    parser = AiOffMessages()
+    parser.feed((FRONTEND_DIR / "index.html").read_text(encoding="utf-8"))
+    return parser.found
 
 
-def test_banners_keep_their_wording_for_a_missing_key():
-    shown = availability(False, "no_key", "AI features are not set up yet. Add your key.")
+def shown_after(*calls) -> list[list[str]]:
+    """
+    What each AI-off message of index.html shows after each setAiAvailability call.
 
-    assert shown["banner"] == BANNER
+    Every message is shown as if it were visible itself (its own hidden flag
+    is the page's business), so only the parts inside it count.
+    """
+    script = f"""
+        const messages = {json.dumps(ai_off_messages())}.map(build);
+        messages.forEach(message => {{ message.hidden = false; }});
+        elements['[data-ai-off]'] = messages;
+        return {json.dumps(calls)}.map(args => {{
+            setAiAvailability(...args);
+            return messages.map(message => {{ message.hidden = false; return visible(message); }});
+        }});
+    """
+    return run(script)
 
 
-def test_every_ai_off_message_in_the_page_can_show_the_reason():
-    class Finder(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.found = []
-
-        def handle_starttag(self, tag, attrs):
-            attributes = dict(attrs)
-            if "data-ai-problem" in attributes:
-                self.found.append(attributes.get("id") or tag)
-
-    finder = Finder()
-    finder.feed((FRONTEND_DIR / "index.html").read_text(encoding="utf-8"))
-
+def test_every_ai_off_message_in_the_page_is_marked():
     # The two page banners (resume match, cover letter) and the job import hint.
-    assert finder.found == ["p", "p", "job-import-off"]
+    ids = [message["attrs"].get("id") for message in ai_off_messages()]
+
+    assert ids == [None, None, "job-import-off"]
+
+
+def test_banners_and_the_import_hint_show_an_unsupported_model_and_keep_their_links():
+    (shown,) = shown_after([False, "unsupported_model", MODEL_PROBLEM])
+
+    assert shown == [
+        MODEL_PROBLEM,
+        MODEL_PROBLEM,
+        f"{MODEL_PROBLEM} See [Settings](#/settings). You can type the details below.",
+    ]
+
+
+def test_banners_and_the_import_hint_keep_their_wording_for_a_missing_key():
+    # Also after a model problem was shown: the page's own wording comes back.
+    for shown in shown_after(
+        [False, "unsupported_model", MODEL_PROBLEM],
+        [False, "no_key", "AI features are not set up yet. Add your key."],
+        [True, None, None],
+    )[1:]:
+        assert shown == [BANNER, BANNER, IMPORT_HINT]
+
+
+def test_server_text_is_never_parsed_as_markup():
+    (shown,) = shown_after([False, "unsupported_model", "<a href='https://evil.example'>x</a>"])
+
+    assert shown[0] == "<a href='https://evil.example'>x</a>"
+
+
+# ---------- Settings page ----------
 
 
 @pytest.mark.parametrize(

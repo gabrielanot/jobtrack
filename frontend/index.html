@@ -312,7 +312,7 @@
 
                     <div class="banner" data-ai-banner hidden>
                         <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-                        <p data-ai-problem><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</p>
+                        <p data-ai-off><span data-ai-default><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</span><span data-ai-reason data-ai-problem hidden></span></p>
                         <a class="btn btn-secondary btn-sm banner-action" href="#/settings">Open Settings</a>
                     </div>
 
@@ -401,7 +401,7 @@
 
                     <div class="banner" data-ai-banner hidden>
                         <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
-                        <p data-ai-problem><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</p>
+                        <p data-ai-off><span data-ai-default><strong>The AI features are off.</strong> Add your Anthropic API key in Settings to use this page.</span><span data-ai-reason data-ai-problem hidden></span></p>
                         <a class="btn btn-secondary btn-sm banner-action" href="#/settings">Open Settings</a>
                     </div>
 
@@ -573,7 +573,7 @@
                             </button>
                         </div>
                         <p class="hint" id="job-import-hint">Reads the page with AI and fills in the fields below. Some sites, like LinkedIn, block this; paste the description instead.</p>
-                        <p class="hint" id="job-import-off" data-ai-problem data-ai-problem-suffix=" You can type the details below." hidden>To fill in a job from its link, turn on the AI features in <a href="#/settings" data-action="go-settings">Settings</a>. You can type the details below.</p>
+                        <p class="hint" id="job-import-off" data-ai-off hidden><span data-ai-default>To fill in a job from its link, turn on the AI features in <a href="#/settings" data-action="go-settings">Settings</a>.</span><span data-ai-reason hidden><span data-ai-problem></span> See <a href="#/settings" data-action="go-settings">Settings</a>.</span> You can type the details below.</p>
                     </div>
                 </div>
 

@@ -217,12 +217,14 @@ function setAiAvailability(enabled, problemCode = null, problem = null) {
     state.meta.ai_problem = enabled ? null : problem;
     setAiStatus(enabled ? 'on' : 'off', enabled ? 'AI features on' : 'AI features off');
     $$('[data-ai-banner]').forEach(banner => { banner.hidden = enabled; });
+    // Each AI-off message holds the page's own wording (data-ai-default) and a
+    // part for the server's reason (data-ai-reason). Only the text slot inside
+    // the latter (data-ai-problem) is written, as text, so links stay intact.
     const reason = enabled ? null : aiProblemText(problemCode, problem);
-    $$('[data-ai-problem]').forEach(element => {
-        // The markup holds the missing-key wording; keep it to put back later.
-        if (element.dataset.defaultHtml === undefined) element.dataset.defaultHtml = element.innerHTML;
-        if (reason) element.textContent = reason + (element.dataset.aiProblemSuffix || '');
-        else element.innerHTML = element.dataset.defaultHtml;
+    $$('[data-ai-off]').forEach(message => {
+        $('[data-ai-default]', message).hidden = Boolean(reason);
+        $('[data-ai-reason]', message).hidden = !reason;
+        $('[data-ai-problem]', message).textContent = reason || '';
     });
     $$('[data-ai-action]').forEach(button => { button.disabled = !enabled; });
     // Without AI the URL import can't work: say where to turn it on instead of showing a dead field
