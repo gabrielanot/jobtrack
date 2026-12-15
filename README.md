@@ -114,6 +114,8 @@ To stop it, run `docker-compose down`.
 
 The container runs JobTrack as an unprivileged user (`jobtrack`, uid 10001), not as root. When it starts, it makes that user the owner of the `data` and `uploads/resumes` folders and the files directly in them, including files an older version created as root. On Linux this ownership shows on the host too, so you may need `sudo` to change or delete those files outside Docker.
 
+To avoid that on a Linux host, run it as your own user instead: add `PUID` and `PGID` to `.env` with the values `id -u` and `id -g` show (for example `PUID=1000` and `PGID=1000`), then run `docker-compose up -d` again. The folders and the files directly in them, including ones owned by 10001 before, then become yours. Set both or neither; `0` (root) is refused and the container stops with a message. On Docker Desktop (Mac, Windows) you don't need them.
+
 ---
 
 ## 📖 How to Use
