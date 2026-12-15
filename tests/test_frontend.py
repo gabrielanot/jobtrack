@@ -4,10 +4,12 @@ Frontend logic tests.
 app.js is plain JavaScript with no build step, so these run it in Node with
 a minimal stand-in for the page: just enough to check what the AI status
 code shows. The AI-off messages are built from the real index.html, so the
-tests also cover the markup. Skipped where Node is not installed.
+tests also cover the markup. Where Node is not installed they are skipped,
+except in CI (the CI variable is set), where that is a failure: CI must run them.
 """
 
 import json
+import os
 import shutil
 import subprocess
 from html.parser import HTMLParser
@@ -80,7 +82,20 @@ const result = vm.runInContext(`(() => { ${testCode} })()`, context);
 process.stdout.write(JSON.stringify(result));
 """
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+
+def when_node_is_missing(environ) -> str:
+    """What a test that needs Node does without it: "fail" in CI, else "skip"."""
+    return "fail" if environ.get("CI") else "skip"
+
+
+def require_node() -> str:
+    if NODE is None:
+        message = "Node.js is not installed; the frontend tests need it"
+        if when_node_is_missing(os.environ) == "fail":
+            pytest.fail(f"{message} (and CI must run them)")
+        pytest.skip(message)
+    return NODE
+
 
 MODEL_PROBLEM = (
     "The AI features are off because ANTHROPIC_MODEL is set to 'foo', which JobTrack does "
@@ -95,7 +110,7 @@ IMPORT_HINT = (
 
 def run(code: str):
     result = subprocess.run(
-        [NODE, "-e", HARNESS, str(FRONTEND_DIR / "app.js"), code],
+        [require_node(), "-e", HARNESS, str(FRONTEND_DIR / "app.js"), code],
         capture_output=True,
         text=True,
         check=True,
@@ -245,3 +260,12 @@ def test_settings_page_says_why_the_ai_is_off(code, problem, expected):
     )
 
     assert shown == expected
+
+
+# ---------- Running these tests ----------
+
+
+def test_missing_node_fails_in_ci_and_is_skipped_elsewhere():
+    assert when_node_is_missing({"CI": "true"}) == "fail"
+    assert when_node_is_missing({}) == "skip"
+    assert when_node_is_missing({"CI": ""}) == "skip"

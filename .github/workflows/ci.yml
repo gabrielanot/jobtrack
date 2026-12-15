@@ -18,6 +18,12 @@ jobs:
       with:
         python-version: '3.11'
     
+    - name: Set up Node.js
+      # tests/test_frontend.py runs app.js in Node, and fails in CI without it.
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
