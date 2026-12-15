@@ -21,6 +21,8 @@ STUBS = {
     "setpriv": 'echo "setpriv $* HOME=$HOME" >> "$STUB_LOG"',
 }
 
+RANGE = "{} must be a whole number from 1 to 2147483647"
+
 pytestmark = pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX sh")
 
 
@@ -29,7 +31,10 @@ def chowned(log):
     owners = {}
     for line in log:
         if line.startswith("chown "):
-            _, owner, *paths = line.split(" ")
+            _, *args = line.split(" ")
+            if args[0] == "-h":
+                args = args[1:]
+            owner, *paths = args
             owners |= dict.fromkeys(paths, owner)
     return owners
 
@@ -101,16 +106,17 @@ def test_puid_and_pgid_choose_the_owner_and_the_user(entrypoint, tmp_path):
 @pytest.mark.parametrize(
     ("settings", "message"),
     [
-        ({"PUID": "0", "PGID": "0"}, "PUID must be a positive whole number"),
-        ({"PUID": "1000", "PGID": "0"}, "PGID must be a positive whole number"),
-        ({"PUID": "00", "PGID": "1000"}, "PUID must be a positive whole number"),
-        ({"PUID": "-1", "PGID": "1000"}, "PUID must be a positive whole number"),
-        ({"PUID": "1000", "PGID": "1e3"}, "PGID must be a positive whole number"),
-        ({"PUID": "root", "PGID": "1000"}, "PUID must be a positive whole number"),
-        ({"PUID": " 1000", "PGID": "1000"}, "PUID must be a positive whole number"),
-        ({"PUID": "1000", "PGID": "1000.5"}, "PGID must be a positive whole number"),
-        ({"PUID": "4294967295", "PGID": "1000"}, "PUID is too large"),
-        ({"PUID": "99999999999999999999", "PGID": "1000"}, "PUID is too large"),
+        ({"PUID": "0", "PGID": "0"}, "PUID must not be 0: the app never runs as root."),
+        ({"PUID": "1000", "PGID": "0"}, "PGID must not be 0: the app never runs as root."),
+        ({"PUID": "00", "PGID": "1000"}, RANGE.format("PUID")),
+        ({"PUID": "-1", "PGID": "1000"}, RANGE.format("PUID")),
+        ({"PUID": "1000", "PGID": "1e3"}, RANGE.format("PGID")),
+        ({"PUID": "root", "PGID": "1000"}, RANGE.format("PUID")),
+        ({"PUID": " 1000", "PGID": "1000"}, RANGE.format("PUID")),
+        ({"PUID": "1000", "PGID": "1000.5"}, RANGE.format("PGID")),
+        ({"PUID": "2147483648", "PGID": "1000"}, RANGE.format("PUID")),
+        ({"PUID": "1000", "PGID": "4294967294"}, RANGE.format("PGID")),
+        ({"PUID": "99999999999999999999", "PGID": "1000"}, RANGE.format("PUID")),
         ({"PUID": "1000"}, "set both PUID and PGID, or neither"),
         ({"PGID": "1000"}, "set both PUID and PGID, or neither"),
     ],
@@ -171,3 +177,81 @@ def test_data_owned_by_10001_is_handed_to_the_new_ids(entrypoint, tmp_path):
     assert chowned(second_run(log)) == data_entries(tmp_path, "1000:1000") | {
         str(resume): "1000:1000"
     }
+
+
+def test_the_highest_id_is_accepted(entrypoint):
+    result, log = entrypoint(PUID="2147483647", PGID="2147483647")
+
+    assert result.returncode == 0, result.stderr
+    assert "--reuid=2147483647 --regid=2147483647" in log[-1]
+
+
+@pytest.mark.parametrize("value", ["00", "abc", "2147483648"])
+def test_only_0_is_called_root(entrypoint, value):
+    result, _ = entrypoint(PUID=value, PGID="1000")
+
+    assert "root" not in result.stderr
+
+
+# ---------- Links and other odd entries left by the previous user ----------
+
+
+def plant_links(tmp_path):
+    """A symlink to a file outside, a broken symlink and a fifo, in each folder."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "entrypoint.sh"
+    target.write_text("#!/bin/sh\n")
+    planted = []
+    for folder in (tmp_path / "data", tmp_path / "uploads"):
+        folder.mkdir(exist_ok=True)
+        (folder / "evil").symlink_to(target)
+        (folder / "dangling").symlink_to(outside / "missing")
+        os.mkfifo(folder / "pipe")
+        planted += [folder / "evil", folder / "dangling", folder / "pipe"]
+    return target, planted
+
+
+def test_links_and_fifos_are_never_handed_over(entrypoint, tmp_path):
+    _, planted = plant_links(tmp_path)
+
+    result, log = entrypoint(PUID="1000", PGID="1001")
+
+    assert result.returncode == 0, result.stderr
+    owners = chowned(log)
+    assert not {str(path) for path in planted} & set(owners)
+    assert owners == data_entries(tmp_path, "1000:1001")
+    # And chown itself is told never to follow a link.
+    assert all(line.startswith("chown -h ") for line in log if line.startswith("chown"))
+
+
+def test_a_symlink_in_place_of_the_database_is_not_followed(entrypoint, tmp_path):
+    (tmp_path / "data").mkdir()
+    would_be_created = tmp_path / "outside-file"
+    (tmp_path / "data" / "jobtrack.db").symlink_to(would_be_created)
+
+    result, log = entrypoint(PUID="1000", PGID="1001")
+
+    assert result.returncode == 0, result.stderr
+    assert not would_be_created.exists()
+    assert str(tmp_path / "data" / "jobtrack.db") not in chowned(log)
+
+
+@pytest.mark.skipif(os.getuid() != 0, reason="needs root to chown for real")
+def test_a_switch_of_ids_leaves_link_targets_alone(entrypoint, tmp_path):
+    """QA's case: links left by 10001, then a restart with PUID/PGID, with the real chown."""
+    entrypoint()
+    target, planted = plant_links(tmp_path)
+    os.chown(target, 0, 0)
+    for path in [*data_entries(tmp_path, ""), *planted]:
+        os.chown(path, 10001, 10001, follow_symlinks=False)
+    (tmp_path / "bin" / "chown").unlink()
+
+    result, _ = entrypoint(PUID="1000", PGID="1001")
+
+    assert (target.stat().st_uid, target.stat().st_gid) == (0, 0)
+    assert result.returncode == 0, result.stderr
+    for path in planted:
+        assert os.lstat(path).st_uid == 10001, path
+    for path in data_entries(tmp_path, ""):
+        assert (os.stat(path).st_uid, os.stat(path).st_gid) == (1000, 1001), path
