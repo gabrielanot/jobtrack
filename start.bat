@@ -109,7 +109,8 @@ if not exist "%VENV_PY%" (
     )
 )
 
-:: Install dependencies on first run and whenever requirements.txt changes
+:: Install dependencies on first run and whenever requirements.txt changes.
+:: Only what the app needs to run; developers use requirements-dev.txt.
 fc /b requirements.txt .venv\requirements.installed >nul 2>&1
 if errorlevel 1 (
     echo.

@@ -112,6 +112,8 @@ Use this if you already have [Docker Desktop](https://www.docker.com/products/do
 
 To stop it, run `docker-compose down`.
 
+The container runs JobTrack as an unprivileged user (`jobtrack`, uid 10001), not as root. When it starts, it makes that user the owner of the `data` and `uploads/resumes` folders and the files directly in them, including files an older version created as root. On Linux this ownership shows on the host too, so you may need `sudo` to change or delete those files outside Docker.
+
 ---
 
 ## 📖 How to Use
@@ -269,7 +271,8 @@ jobtrack/
 ├── tests/                    # API and database tests
 ├── start.bat                 # Windows launcher
 ├── start.sh                  # Mac/Linux launcher
-└── requirements.txt
+├── requirements.txt          # What the app needs to run
+└── requirements-dev.txt      # Plus the test and lint tools
 ```
 
 ## 🛠️ Manual Setup
@@ -302,6 +305,7 @@ jobtrack/
 ## 🧪 Development
 
 ```bash
+pip install -r requirements-dev.txt    # the app's dependencies plus pytest and ruff
 pytest tests/ -v                       # run the tests
 ruff check backend/ tests/             # lint
 ruff format backend/ tests/            # format

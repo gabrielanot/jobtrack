@@ -103,7 +103,8 @@ if [ ! -x "$PYTHON" ]; then
     fi
 fi
 
-# Install dependencies on first run and whenever requirements.txt changes
+# Install dependencies on first run and whenever requirements.txt changes.
+# Only what the app needs to run; developers use requirements-dev.txt.
 DEPS_MARKER="$VENV_DIR/.deps_installed"
 if [ ! -f "$DEPS_MARKER" ] || [ requirements.txt -nt "$DEPS_MARKER" ]; then
     echo ""

@@ -21,7 +21,10 @@ Thank you for your interest in contributing! This is a learning project, and con
 
 ## Running Tests
 
+The test and lint tools are not in `requirements.txt`, which holds only what the app needs to run (and is all the launchers, the Docker image and the desktop app install):
+
 ```bash
+pip install -r requirements-dev.txt
 pytest tests/ -v
 ruff check backend/ tests/
 ruff format --check backend/ tests/
