@@ -30,6 +30,16 @@ class PatchModel(BaseModel):
         return self
 
 
+# SQLite stores integers in 64 bits; anything larger cannot be saved.
+MAX_SALARY = 2**63 - 1
+
+
+def check_salary_range(salary_min: int | None, salary_max: int | None) -> None:
+    """Refuse a salary range whose upper end is below its lower end."""
+    if salary_min is not None and salary_max is not None and salary_max < salary_min:
+        raise ValueError("salary_max must be at least salary_min")
+
+
 # ==================== JOB MODELS ====================
 
 
@@ -40,8 +50,8 @@ class JobBase(BaseModel):
     position: str = Field(..., min_length=1, max_length=200)
     location: str | None = None
     job_url: str | None = None
-    salary_min: int | None = Field(None, ge=0)
-    salary_max: int | None = Field(None, ge=0)
+    salary_min: int | None = Field(None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(None, ge=0, le=MAX_SALARY)
     notes: str | None = None
     job_description: str | None = None
 
@@ -51,6 +61,11 @@ class JobCreate(JobBase):
 
     status: Stage = Stage.WISHLIST
     date_applied: date | None = None
+
+    @model_validator(mode="after")
+    def _check_salary_range(self) -> Self:
+        check_salary_range(self.salary_min, self.salary_max)
+        return self
 
 
 class JobUpdate(PatchModel):
@@ -62,8 +77,8 @@ class JobUpdate(PatchModel):
     position: str | None = Field(None, min_length=1, max_length=200)
     location: str | None = None
     job_url: str | None = None
-    salary_min: int | None = Field(None, ge=0)
-    salary_max: int | None = Field(None, ge=0)
+    salary_min: int | None = Field(None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(None, ge=0, le=MAX_SALARY)
     status: Stage | None = None
     date_applied: date | None = None
     notes: str | None = None

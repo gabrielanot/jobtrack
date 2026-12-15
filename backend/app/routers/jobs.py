@@ -2,12 +2,12 @@
 
 import sqlite3
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from .. import crud, tracking
 from ..database import DbConn
 from ..domain import funnel_depth
-from ..models import Job, JobCreate, JobUpdate, StatusChange
+from ..models import Job, JobCreate, JobUpdate, StatusChange, check_salary_range
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -82,6 +82,14 @@ def update_job(job_id: int, job_update: JobUpdate, conn: DbConn):
     current = crud.fetch_or_404(conn, TABLE, job_id, LABEL)
     changes = job_update.model_dump(mode="json", exclude_unset=True)
     new_status = changes.get("status", current["status"])
+    try:
+        # A change to one end of the range must still fit the stored other end.
+        check_salary_range(
+            changes.get("salary_min", current["salary_min"]),
+            changes.get("salary_max", current["salary_max"]),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     with conn:
         crud.update(conn, TABLE, job_id, changes, touch_updated_at=True)
         if new_status != current["status"]:
