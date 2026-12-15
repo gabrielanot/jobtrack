@@ -3,7 +3,7 @@ Pydantic models for request/response validation
 """
 
 from datetime import date, datetime
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
 from pydantic_core import PydanticCustomError
@@ -46,6 +46,21 @@ def salary_range_error(salary_min: int | None, salary_max: int | None) -> str | 
             f"the maximum salary ({salary_max})."
         )
     return None
+
+
+SALARY_FIELDS = ("salary_min", "salary_max")
+
+
+def salary_fields(data: Any) -> Any:
+    """
+    Only the salary fields of a request body, to echo back in a salary-range error.
+
+    The rest of the request (a long job description, say) has nothing to do
+    with the error. Anything that is not a dict is returned as it is.
+    """
+    if not isinstance(data, dict):
+        return data
+    return {key: data[key] for key in SALARY_FIELDS if key in data}
 
 
 def _check_salary_range(salary_min: int | None, salary_max: int | None) -> None:

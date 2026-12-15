@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from .ats_service import AIServiceError, has_credentials, model_problem
 from .config import ALLOWED_HOSTS, FRONTEND_DIR, SETTING_WARNINGS
 from .database import db
+from .models import salary_fields
 from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
 
 API_VERSION = "1.0.0"
@@ -95,6 +98,26 @@ def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
         status_code=exc.status_code,
         content={"detail": str(exc)},
         headers={"Retry-After": str(retry_after)} if retry_after is not None else None,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """
+    FastAPI's usual 422, except that salary-range errors echo only the salary.
+
+    The range is checked by a validator on the whole request model, so
+    pydantic reports the whole body as the error's input, job description
+    and all. Every other error is passed on unchanged.
+    """
+    errors = [
+        {**error, "input": salary_fields(error.get("input"))}
+        if error.get("type") == "salary_range"
+        else error
+        for error in exc.errors()
+    ]
+    return await request_validation_exception_handler(
+        request, RequestValidationError(errors, body=exc.body)
     )
 
 

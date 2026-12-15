@@ -378,3 +378,23 @@ def test_other_database_errors_are_not_reported_as_busy(client, job_id, monkeypa
 
     with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
         client.put(f"/api/jobs/{job_id}", json={"status": "applied"})
+
+
+def test_salary_error_from_a_full_request_echoes_only_the_salary(client):
+    """The edit form always sends both bounds, along with every other field."""
+    job = create_job(client)
+    body = {
+        "company": "Acme",
+        "position": "Engineer",
+        "salary_min": 200,
+        "salary_max": 100,
+        "job_description": "Long posting. " * 1000,
+    }
+
+    for response in (
+        client.post("/api/jobs", json=body),
+        client.put(f"/api/jobs/{job['id']}", json=body),
+    ):
+        salary_error(response)
+        assert response.json()["detail"][0]["input"] == {"salary_min": 200, "salary_max": 100}
+        assert "Long posting" not in response.text

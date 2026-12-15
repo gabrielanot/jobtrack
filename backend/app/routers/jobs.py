@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from .. import crud, tracking
 from ..database import DbConn
 from ..domain import funnel_depth
-from ..models import Job, JobCreate, JobUpdate, StatusChange, salary_range_error
+from ..models import Job, JobCreate, JobUpdate, StatusChange, salary_fields, salary_range_error
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -48,9 +48,7 @@ def _check_salary_range(current: dict[str, Any], changes: dict[str, Any]) -> Non
     )
     if error:
         # Same shape as the model's own validation errors, so clients handle both alike.
-        # Only the salary is echoed back: the rest of the request (a long job
-        # description, say) has nothing to do with the error.
-        salary = {key: changes[key] for key in ("salary_min", "salary_max") if key in changes}
+        salary = salary_fields(changes)
         raise RequestValidationError(
             [{"type": "salary_range", "loc": ("body",), "msg": error, "input": salary}]
         )
