@@ -4,6 +4,11 @@ Extract text content from PDF and DOCX files
 """
 
 import io
+import zipfile
+
+from pypdf.errors import PyPdfError
+
+UNREADABLE = "The file could not be read. It may be damaged, or not really a {kind} file."
 
 
 def extract_text_from_pdf(file_content: bytes) -> str:
@@ -58,6 +63,19 @@ def extract_text_from_docx(file_content: bytes) -> str:
     return "\n".join(text_parts)
 
 
+def decode_text(file_content: bytes) -> str:
+    """
+    Decode a plain-text file, keeping accented characters.
+
+    Text editors save UTF-8 today, but Windows ones long used cp1252 (Latin-1):
+    decoding that as UTF-8 and dropping the errors loses every accented letter.
+    """
+    try:
+        return file_content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return file_content.decode("cp1252", errors="replace")
+
+
 def parse_resume_file(filename: str, file_content: bytes) -> tuple[str, str]:
     """
     Parse a resume file and extract text content.
@@ -75,14 +93,17 @@ def parse_resume_file(filename: str, file_content: bytes) -> tuple[str, str]:
     filename_lower = filename.lower()
 
     if filename_lower.endswith(".pdf"):
-        text = extract_text_from_pdf(file_content)
-        return text, "pdf"
+        try:
+            return extract_text_from_pdf(file_content), "pdf"
+        except PyPdfError as e:
+            raise ValueError(UNREADABLE.format(kind="PDF")) from e
     if filename_lower.endswith(".docx"):
-        text = extract_text_from_docx(file_content)
-        return text, "docx"
+        try:
+            return extract_text_from_docx(file_content), "docx"
+        except (zipfile.BadZipFile, KeyError) as e:
+            raise ValueError(UNREADABLE.format(kind="Word (.docx)")) from e
     if filename_lower.endswith(".doc"):
         raise ValueError("Old .doc format is not supported. Please convert to .docx or .pdf")
     if filename_lower.endswith(".txt"):
-        text = file_content.decode("utf-8", errors="ignore")
-        return text, "txt"
+        return decode_text(file_content), "txt"
     raise ValueError("Unsupported file type. Please upload a PDF, DOCX, or TXT file.")

@@ -398,3 +398,35 @@ def test_salary_error_from_a_full_request_echoes_only_the_salary(client):
         salary_error(response)
         assert response.json()["detail"][0]["input"] == {"salary_min": 200, "salary_max": 100}
         assert "Long posting" not in response.text
+
+
+def test_salary_range_must_not_be_upside_down(client):
+    response = client.post(
+        "/api/jobs",
+        json={"company": "A", "position": "B", "salary_min": 200000, "salary_max": 1},
+    )
+    assert response.status_code == 422
+
+
+def test_updating_one_end_of_the_salary_range_is_checked_against_the_other(client):
+    job = client.post(
+        "/api/jobs", json={"company": "A", "position": "B", "salary_min": 100000}
+    ).json()
+    response = client.put(f"/api/jobs/{job['id']}", json={"salary_max": 5})
+    assert response.status_code == 422
+    assert client.get(f"/api/jobs/{job['id']}").json()["salary_max"] is None
+    assert client.put(f"/api/jobs/{job['id']}", json={"salary_max": 120000}).status_code == 200
+
+
+def test_a_salary_too_large_to_store_is_refused(client):
+    response = client.post(
+        "/api/jobs", json={"company": "A", "position": "B", "salary_min": 10**23}
+    )
+    assert response.status_code == 422
+
+
+def test_an_id_too_large_for_the_database_is_not_found(client):
+    huge = 10**20
+    assert client.get(f"/api/jobs/{huge}").status_code == 404
+    assert client.delete(f"/api/jobs/{huge}").status_code == 404
+    assert client.get(f"/api/jobs/{huge}/interviews").status_code == 404

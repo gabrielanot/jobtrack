@@ -13,6 +13,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
+# SQLite integers are 64-bit: a larger id cannot match a row (and cannot be bound).
+MAX_ID = 2**63 - 1
+
 
 @contextmanager
 def write_transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
@@ -38,6 +41,8 @@ def write_transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 
 def fetch_or_404(conn: sqlite3.Connection, table: str, row_id: int, label: str) -> dict[str, Any]:
     """Return one row as a dict, or raise a 404 naming the resource."""
+    if not 0 < row_id <= MAX_ID:
+        raise HTTPException(status_code=404, detail=f"{label} not found")
     row = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail=f"{label} not found")
@@ -76,6 +81,8 @@ def update(
 
 def delete_or_404(conn: sqlite3.Connection, table: str, row_id: int, label: str) -> None:
     """Delete one row, or raise a 404 naming the resource."""
+    if not 0 < row_id <= MAX_ID:
+        raise HTTPException(status_code=404, detail=f"{label} not found")
     cursor = conn.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
     if cursor.rowcount == 0:
         raise HTTPException(status_code=404, detail=f"{label} not found")

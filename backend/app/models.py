@@ -31,6 +31,10 @@ class PatchModel(BaseModel):
         return self
 
 
+# SQLite stores integers in 64 bits; anything larger cannot be saved.
+MAX_SALARY = 2**63 - 1
+
+
 # ==================== JOB MODELS ====================
 
 
@@ -78,8 +82,8 @@ class JobBase(BaseModel):
     position: str = Field(..., min_length=1, max_length=200)
     location: str | None = None
     job_url: str | None = None
-    salary_min: int | None = Field(None, ge=0)
-    salary_max: int | None = Field(None, ge=0)
+    salary_min: int | None = Field(None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(None, ge=0, le=MAX_SALARY)
     notes: str | None = None
     job_description: str | None = None
 
@@ -105,8 +109,8 @@ class JobUpdate(PatchModel):
     position: str | None = Field(None, min_length=1, max_length=200)
     location: str | None = None
     job_url: str | None = None
-    salary_min: int | None = Field(None, ge=0)
-    salary_max: int | None = Field(None, ge=0)
+    salary_min: int | None = Field(None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(None, ge=0, le=MAX_SALARY)
     status: Stage | None = None
     date_applied: date | None = None
     notes: str | None = None
