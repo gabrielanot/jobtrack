@@ -6,6 +6,10 @@ are built and how responses and failures are handled, not the model's output.
 """
 
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import anthropic
@@ -264,3 +268,25 @@ def test_supported_model_logs_no_model_warning(tmp_path, monkeypatch, caplog):
         pass
 
     assert not any("ANTHROPIC_MODEL" in record.getMessage() for record in caplog.records)
+
+
+def configured_model(**env) -> str:
+    """ANTHROPIC_MODEL as config reads it from a fresh process with this environment."""
+    result = subprocess.run(
+        [sys.executable, "-c", "from backend.app import config; print(config.ANTHROPIC_MODEL)"],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, **env},
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t"])
+def test_an_empty_model_setting_means_the_default(value):
+    assert configured_model(ANTHROPIC_MODEL=value) == "claude-opus-5-5"
+
+
+def test_the_model_setting_is_trimmed():
+    assert configured_model(ANTHROPIC_MODEL=" claude-sonnet-5-5 ") == "claude-sonnet-5-5"

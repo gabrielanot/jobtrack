@@ -71,5 +71,6 @@ SUPPORTED_MODELS: tuple[str, ...] = (
     "claude-fable-5-1",
 )
 
-# Claude model used for the AI features.
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", SUPPORTED_MODELS[0]).strip()
+# Claude model used for the AI features. Left empty (as in "ANTHROPIC_MODEL="
+# in a .env file) it means the default, not a model named "".
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "").strip() or SUPPORTED_MODELS[0]
