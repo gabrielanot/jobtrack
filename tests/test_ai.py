@@ -5,13 +5,17 @@ The Claude API is replaced by a stand-in client, so these cover how requests
 are built and how responses and failures are handled, not the model's output.
 """
 
+import logging
 from types import SimpleNamespace
 
 import anthropic
 import pytest
+from fastapi.testclient import TestClient
 
-from backend.app import ats_service
+from backend.app import ats_service, config
 from backend.app.ats_service import ATSAnalysis, JobPosting
+from backend.app.database import db
+from backend.app.main import app
 
 
 class FakeMessages:
@@ -191,3 +195,72 @@ def test_api_failures_are_reported_as_bad_gateway(client, ai):
 
     assert response.status_code == 502
     assert "Could not reach the Claude API" in response.json()["detail"]
+
+
+# ---------- Model setting ----------
+
+
+def test_the_default_model_is_supported():
+    assert config.SUPPORTED_MODELS[0] == "claude-opus-5-5"
+    assert set(config.SUPPORTED_MODELS) == {
+        "claude-opus-5-5",
+        "claude-opus-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-2",
+        "claude-fable-5-1",
+    }
+
+
+@pytest.mark.parametrize("model", config.SUPPORTED_MODELS)
+def test_every_supported_model_is_used_as_configured(client, ai, monkeypatch, model):
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", model)
+    ai.reply = structured(ANALYSIS)
+
+    assert client.post("/api/analyze-ats", json=ATS_REQUEST).status_code == 200
+    assert ai.requests[0]["model"] == model
+
+
+def test_unsupported_model_turns_the_ai_features_off_with_a_clear_message(client, ai, monkeypatch):
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", "claude-haiku-4-5")
+
+    response = client.post("/api/analyze-ats", json=ATS_REQUEST)
+
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "ANTHROPIC_MODEL" in detail
+    assert "'claude-haiku-4-5'" in detail
+    assert all(model in detail for model in config.SUPPORTED_MODELS)
+    assert ai.requests == []  # nothing was sent to Anthropic
+    assert client.get("/api/meta").json()["ai_enabled"] is False
+    settings = client.get("/api/settings").json()["ai"]
+    assert settings["configured"] is False
+    assert settings["problem"] == detail
+    assert settings["model"] == "claude-haiku-4-5"
+
+
+def test_unsupported_model_leaves_job_tracking_working(client, ai, monkeypatch):
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", "not-a-model")
+
+    response = client.post("/api/jobs", json={"company": "Acme", "position": "Engineer"})
+
+    assert response.status_code == 201
+
+
+def test_unsupported_model_is_reported_at_startup(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(db, "db_path", str(tmp_path / "api.db"))
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", "claude-haiku-4-5")
+
+    with caplog.at_level(logging.WARNING), TestClient(app) as started:
+        assert started.get("/api").status_code == 200
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("ANTHROPIC_MODEL" in m and "claude-opus-5-5" in m for m in warnings)
+
+
+def test_supported_model_logs_no_model_warning(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(db, "db_path", str(tmp_path / "api.db"))
+
+    with caplog.at_level(logging.WARNING), TestClient(app):
+        pass
+
+    assert not any("ANTHROPIC_MODEL" in record.getMessage() for record in caplog.records)

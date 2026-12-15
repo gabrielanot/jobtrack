@@ -1325,9 +1325,10 @@ function renderSettings(settings) {
     setAiAvailability(ai.configured);
 
     $('#settings-ai-status').dataset.state = ai.configured ? 'on' : 'off';
-    setText('#settings-ai-text', ai.configured ? 'The AI features are on' : 'The AI features are off');
+    // A key alone may not be enough (e.g. an unsupported model), so say why they are off.
+    setText('#settings-ai-text', ai.configured ? 'The AI features are on' : ai.problem || 'The AI features are off');
 
-    $('#settings-ai-facts').hidden = !ai.configured;
+    $('#settings-ai-facts').hidden = !ai.source;
     setText('#settings-key-desc', ai.source === 'app'
         ? `Saved in JobTrack, ending in …${ai.key_ending}`
         : 'Set up on this computer outside JobTrack. A key saved here replaces it.');

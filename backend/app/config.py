@@ -36,7 +36,40 @@ ALLOWED_HOSTS = [h for h in os.getenv("JOBTRACK_ALLOWED_HOSTS", "").split(",") i
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-# Claude model used for the AI features. The requests in ats_service.py are
-# written for the current Opus and Sonnet models (e.g. claude-sonnet-5-5 to
-# trade some quality for lower cost).
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")
+
+def _int_setting(name: str, default: int, minimum: int = 0) -> int:
+    """A whole number from the environment, failing at startup with a readable error if invalid."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = minimum - 1
+    if value < minimum:
+        raise ValueError(f"{name} must be a whole number of {minimum} or more, not {raw!r}")
+    return value
+
+
+# How many AI requests (each one billed to the user's Anthropic account) are
+# allowed in any rolling window of this many seconds. 0 requests turns the
+# limit off.
+AI_RATE_LIMIT_REQUESTS = _int_setting("JOBTRACK_AI_RATE_LIMIT", 20)
+AI_RATE_LIMIT_WINDOW_SECONDS = _int_setting("JOBTRACK_AI_RATE_WINDOW_SECONDS", 60, minimum=1)
+
+# Models the AI features can use. The requests in ats_service.py send the
+# server-side fallback beta, fallbacks="default" and output_config.effort,
+# which other models reject, so any other value turns the AI features off
+# (with a message naming this setting) instead of failing every request.
+# The first one is the default; claude-sonnet-5-5 trades some quality for
+# lower cost.
+SUPPORTED_MODELS: tuple[str, ...] = (
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+)
+
+# Claude model used for the AI features.
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", SUPPORTED_MODELS[0]).strip()

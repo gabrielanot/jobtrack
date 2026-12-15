@@ -12,7 +12,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .ats_service import AIServiceError, is_configured
+from .ats_service import AIServiceError, has_credentials, model_problem
 from .config import ALLOWED_HOSTS, FRONTEND_DIR
 from .database import db
 from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
@@ -25,7 +25,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.initialize_schema()
-    if not is_configured():
+    if problem := model_problem():
+        logger.warning("%s Job tracking works as usual.", problem)
+    if not has_credentials():
         logger.warning(
             "No Anthropic API key: job tracking works, but the AI features "
             "(ATS analysis, cover letters, URL import) are off until a key is added in Settings"

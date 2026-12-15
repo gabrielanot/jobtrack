@@ -240,7 +240,9 @@ The API key is normally set in JobTrack's **Settings** page. When running from t
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | - | Enables the AI features (ATS analysis, cover letters, URL import). Job tracking works without it. A key saved in Settings takes precedence. |
-| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for the AI features. `claude-sonnet-5-5` costs less per request. |
+| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for the AI features: `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1`. `claude-sonnet-5-5` costs less per request. With any other value the AI features are off (Settings says why) and job tracking keeps working. |
+| `JOBTRACK_AI_RATE_LIMIT` | `20` | How many AI requests (analyses, cover letters, imports, API key checks) are allowed in any rolling window; more get "429 Too Many Requests". `0` turns the limit off. |
+| `JOBTRACK_AI_RATE_WINDOW_SECONDS` | `60` | The length of that window, in seconds. |
 | `DATABASE_PATH` | `jobtrack.db` | Where the SQLite database is stored. |
 | `UPLOAD_DIR` | `uploads/resumes` | Where uploaded resume files are stored. |
 | `SETTINGS_PATH` | `settings.json` next to the database | Where the API key saved in Settings is stored. |
@@ -258,6 +260,7 @@ jobtrack/
 │       ├── models.py         # Request/response models
 │       ├── crud.py           # Shared SQL helpers
 │       ├── tracking.py       # Status history and funnel statistics
+│       ├── rate_limit.py     # Limit on AI requests
 │       ├── ats_service.py    # Claude AI features
 │       ├── file_service.py   # Resume parsing
 │       ├── user_settings.py  # Settings saved from the app (API key)

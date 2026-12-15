@@ -7,7 +7,7 @@ handler registered in main.py, so the endpoints only describe the happy path.
 
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from ..ats_service import (
     JobPageError,
@@ -26,8 +26,10 @@ from ..models import (
     JobExtractRequest,
     JobExtractResponse,
 )
+from ..rate_limit import limit_ai_requests
 
-router = APIRouter(prefix="/api", tags=["ai"])
+# Every endpoint here calls Anthropic, so all share the AI rate limit.
+router = APIRouter(prefix="/api", tags=["ai"], dependencies=[Depends(limit_ai_requests)])
 
 
 @router.post("/analyze-ats", response_model=ATSAnalysisResponse)

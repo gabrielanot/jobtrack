@@ -20,7 +20,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from . import user_settings
-from .config import ANTHROPIC_MODEL
+from .config import ANTHROPIC_MODEL, SUPPORTED_MODELS
 
 # Thinking is always on for current models and counts toward max_tokens, so the
 # limit must leave room for it on top of the reply.
@@ -123,17 +123,46 @@ def _client() -> anthropic.Anthropic:
     return _client_with(user_settings.saved_api_key())
 
 
-def is_configured() -> bool:
+def has_credentials() -> bool:
     """Whether Claude API credentials are available."""
     client = _client()
     return bool(client.api_key or client.auth_token or client.credentials)
+
+
+def model_problem() -> str | None:
+    """Why the configured model cannot be used, naming the setting to change, or None."""
+    if ANTHROPIC_MODEL in SUPPORTED_MODELS:
+        return None
+    return (
+        f"The AI features are off because ANTHROPIC_MODEL is set to {ANTHROPIC_MODEL!r}, "
+        f"which JobTrack does not support. Set ANTHROPIC_MODEL to one of "
+        f"{', '.join(SUPPORTED_MODELS)}, or remove it to use {SUPPORTED_MODELS[0]}."
+    )
+
+
+def setup_problem() -> str | None:
+    """
+    Why the AI features cannot be used, in words the user can act on, or None.
+
+    The model is checked first: adding a key would not help if the model is wrong.
+    """
+    if problem := model_problem():
+        return problem
+    if not has_credentials():
+        return "AI features are not set up yet. Add your Anthropic API key in Settings."
+    return None
+
+
+def is_configured() -> bool:
+    """Whether the AI features can be used: credentials are available and the model is supported."""
+    return setup_problem() is None
 
 
 def credentials_source() -> str | None:
     """Where the credentials in use come from: "app" (Settings), "environment" or None."""
     if user_settings.saved_api_key():
         return "app"
-    return "environment" if is_configured() else None
+    return "environment" if has_credentials() else None
 
 
 def check_api_key(api_key: str) -> bool:
@@ -160,10 +189,8 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
 
     With `output_format`, the reply is constrained to that schema and parsed.
     """
-    if not is_configured():
-        raise AINotConfiguredError(
-            "AI features are not set up yet. Add your Anthropic API key in Settings."
-        )
+    if problem := setup_problem():
+        raise AINotConfiguredError(problem)
 
     messages = _client().beta.messages
     request: dict[str, Any] = {
