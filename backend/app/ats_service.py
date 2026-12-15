@@ -421,6 +421,13 @@ def _require_public_address(address: str) -> None:
 
 def _create_public_connection(address, *args, **kwargs) -> socket.socket:
     """socket.create_connection, refusing to talk to non-public addresses."""
+    # Refuse before connecting, so the answer for a non-public host is the
+    # same whether or not something listens on that port: otherwise the
+    # import could be used to probe the local network. urllib opens every
+    # connection here, so redirect targets are checked too.
+    host, port = address[0], address[1]
+    for *_, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        _require_public_address(sockaddr[0])
     sock = socket.create_connection(address, *args, **kwargs)
     try:
         # Checked on the connected socket, so every redirect is covered and a
