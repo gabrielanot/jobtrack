@@ -331,3 +331,16 @@ def test_job_saved_with_an_inverted_range_can_still_be_edited(client):
     assert client.get(url).json()["salary_min"] == 200
     assert client.put(url, json={"notes": "Still interested"}).status_code == 200
     assert client.put(url, json={"salary_max": 300}).status_code == 200
+
+
+def test_salary_error_echoes_only_the_salary(client):
+    job = create_job(client, salary_max=100)
+
+    response = client.put(
+        f"/api/jobs/{job['id']}",
+        json={"salary_min": 200, "job_description": "Long posting. " * 1000, "notes": "x"},
+    )
+
+    salary_error(response)
+    assert response.json()["detail"][0]["input"] == {"salary_min": 200}
+    assert "Long posting" not in response.text

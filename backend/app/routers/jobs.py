@@ -48,8 +48,11 @@ def _check_salary_range(current: dict[str, Any], changes: dict[str, Any]) -> Non
     )
     if error:
         # Same shape as the model's own validation errors, so clients handle both alike.
+        # Only the salary is echoed back: the rest of the request (a long job
+        # description, say) has nothing to do with the error.
+        salary = {key: changes[key] for key in ("salary_min", "salary_max") if key in changes}
         raise RequestValidationError(
-            [{"type": "salary_range", "loc": ("body",), "msg": error, "input": changes}]
+            [{"type": "salary_range", "loc": ("body",), "msg": error, "input": salary}]
         )
 
 
