@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from backend.app import config
+
 
 def test_root(client):
     """Test root endpoint"""
@@ -175,10 +177,17 @@ def test_other_websites_cannot_make_changes(client, headers):
         {"Origin": "http://testserver"},
     ],
 )
-def test_the_app_itself_can_make_changes(client, headers):
+def test_the_app_itself_can_make_changes(client, headers, upload_dir):
+    project_uploads = config.PROJECT_ROOT / "uploads" / "resumes"
+    before = set(project_uploads.iterdir()) if project_uploads.is_dir() else set()
+
     response = client.post("/api/resumes/upload", files=UPLOAD, headers=headers)
 
     assert response.status_code == 201
+    # Stored in the test's own folder, not the project's uploads folder.
+    assert len(list(upload_dir.iterdir())) == 1
+    after = set(project_uploads.iterdir()) if project_uploads.is_dir() else set()
+    assert after == before
 
 
 def test_the_api_starts_without_the_frontend_folder(tmp_path):

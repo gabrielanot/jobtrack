@@ -3,9 +3,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import rate_limit, user_settings
+from backend.app import config, rate_limit, user_settings
 from backend.app.database import Database, db
 from backend.app.main import app
+from backend.app.routers import resumes
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +14,20 @@ def isolated_settings(tmp_path, monkeypatch):
     """Keep a key saved on the developer's machine out of every test."""
     monkeypatch.setattr(user_settings, "settings_path", tmp_path / "settings.json")
     return user_settings.settings_path
+
+
+@pytest.fixture(autouse=True)
+def upload_dir(tmp_path, monkeypatch):
+    """
+    Keep uploaded resume files out of the working tree, in every test.
+
+    The resumes router imports UPLOAD_DIR by value, so it is replaced there
+    as well as in config.
+    """
+    target = tmp_path / "uploads"
+    monkeypatch.setattr(config, "UPLOAD_DIR", target)
+    monkeypatch.setattr(resumes, "UPLOAD_DIR", target)
+    return target
 
 
 @pytest.fixture(autouse=True)
