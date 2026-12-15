@@ -5,9 +5,8 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .. import user_settings
-from ..ats_service import check_api_key, credentials_source, is_configured
-from ..config import ANTHROPIC_MODEL
+from .. import ats_service, user_settings
+from ..ats_service import check_api_key, credentials_source, setup_problem, setup_problem_code
 from ..database import db
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -19,13 +18,17 @@ class APIKeyUpdate(BaseModel):
 
 def _current() -> dict:
     saved = user_settings.saved_api_key()
+    problem = setup_problem()
     return {
         "ai": {
-            "configured": is_configured(),
+            "configured": problem is None,
+            # Why the AI features are off, e.g. an unsupported model; None when they are on.
+            "problem": problem,
+            "problem_code": setup_problem_code(),
             "source": credentials_source(),
             # Enough to recognize the key, never the key itself.
             "key_ending": saved[-4:] if saved else None,
-            "model": ANTHROPIC_MODEL,
+            "model": ats_service.ANTHROPIC_MODEL,
         },
         "data_folder": str(Path(db.db_path).resolve().parent),
     }
@@ -37,6 +40,7 @@ def get_settings():
     return _current()
 
 
+# Checking the key calls Anthropic, so check_api_key counts it toward the AI rate limit.
 @router.put("/api-key")
 def save_api_key(update: APIKeyUpdate):
     """Check an Anthropic API key with Anthropic and save it"""

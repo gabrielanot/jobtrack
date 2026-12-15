@@ -12,5 +12,9 @@ services:
       - ./uploads:/app/uploads
     environment:
       DATABASE_PATH: /app/data/jobtrack.db
+      # Optional: run as this uid/gid instead of 10001 (see the README). Read
+      # from .env or the shell; left empty when unset, which means 10001.
+      PUID: ${PUID:-}
+      PGID: ${PGID:-}
     env_file:
       - .env

@@ -47,6 +47,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
+        # Runtime requirements only, so the app does not bundle test or lint tools.
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r packaging/requirements.txt

@@ -1,13 +1,15 @@
 """Job application endpoints."""
 
 import sqlite3
+from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
+from fastapi.exceptions import RequestValidationError
 
 from .. import crud, tracking
 from ..database import DbConn
 from ..domain import funnel_depth
-from ..models import Job, JobCreate, JobUpdate, StatusChange, check_salary_range
+from ..models import Job, JobCreate, JobUpdate, StatusChange, salary_fields, salary_range_error
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -26,6 +28,29 @@ def _stamp_date_applied(conn: sqlite3.Connection, job_id: int, status: str) -> N
         conn.execute(
             "UPDATE jobs SET date_applied = CURRENT_DATE WHERE id = ? AND date_applied IS NULL",
             (job_id,),
+        )
+
+
+def _check_salary_range(current: dict[str, Any], changes: dict[str, Any]) -> None:
+    """
+    Refuse a partial update that would leave the job's salary range inverted.
+
+    The request model can only compare the bounds it was sent; a request that
+    changes one bound must be compared with the other bound as saved. Only
+    updates that touch the salary are checked, so a job saved with an inverted
+    range before this rule existed can still have its other fields edited.
+    """
+    if not {"salary_min", "salary_max"} & changes.keys():
+        return
+    error = salary_range_error(
+        changes.get("salary_min", current["salary_min"]),
+        changes.get("salary_max", current["salary_max"]),
+    )
+    if error:
+        # Same shape as the model's own validation errors, so clients handle both alike.
+        salary = salary_fields(changes)
+        raise RequestValidationError(
+            [{"type": "salary_range", "loc": ("body",), "msg": error, "input": salary}]
         )
 
 
@@ -79,18 +104,14 @@ def get_job_history(job_id: int, conn: DbConn):
 @router.put("/{job_id}", response_model=Job)
 def update_job(job_id: int, job_update: JobUpdate, conn: DbConn):
     """Update a job application"""
-    current = crud.fetch_or_404(conn, TABLE, job_id, LABEL)
     changes = job_update.model_dump(mode="json", exclude_unset=True)
-    new_status = changes.get("status", current["status"])
-    try:
-        # A change to one end of the range must still fit the stored other end.
-        check_salary_range(
-            changes.get("salary_min", current["salary_min"]),
-            changes.get("salary_max", current["salary_max"]),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e)) from e
-    with conn:
+    # The read and the writes share one locked transaction, so a concurrent
+    # update cannot change the status between them and leave the history
+    # with a from_status the job never had.
+    with crud.write_transaction(conn):
+        current = crud.fetch_or_404(conn, TABLE, job_id, LABEL)
+        _check_salary_range(current, changes)
+        new_status = changes.get("status", current["status"])
         crud.update(conn, TABLE, job_id, changes, touch_updated_at=True)
         if new_status != current["status"]:
             tracking.record_status_change(conn, job_id, current["status"], new_status)

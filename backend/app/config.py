@@ -36,7 +36,57 @@ ALLOWED_HOSTS = [h for h in os.getenv("JOBTRACK_ALLOWED_HOSTS", "").split(",") i
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-# Claude model used for the AI features. The requests in ats_service.py are
-# written for the current Opus and Sonnet models (e.g. claude-sonnet-5-5 to
-# trade some quality for lower cost).
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")
+
+# Problems found in the settings above, logged as warnings at startup (main.py).
+# A mistyped setting falls back to its default instead of stopping the app,
+# the same way an unsupported model turns only the AI features off.
+SETTING_WARNINGS: list[str] = []
+
+
+def _int_setting(
+    name: str, default: int, minimum: int = 0, warnings: list[str] = SETTING_WARNINGS
+) -> int:
+    """A whole number from the environment; an invalid one is reported in `warnings`."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = minimum - 1
+    if value < minimum:
+        warnings.append(
+            f"{name} must be a whole number of {minimum} or more, not {raw!r}; "
+            f"using the default, {default}."
+        )
+        return default
+    return value
+
+
+# How many AI requests (each one billed to the user's Anthropic account) are
+# allowed in any rolling window of this many seconds. 0 requests turns the
+# limit off.
+DEFAULT_AI_RATE_LIMIT_REQUESTS = 20
+DEFAULT_AI_RATE_LIMIT_WINDOW_SECONDS = 60
+AI_RATE_LIMIT_REQUESTS = _int_setting("JOBTRACK_AI_RATE_LIMIT", DEFAULT_AI_RATE_LIMIT_REQUESTS)
+AI_RATE_LIMIT_WINDOW_SECONDS = _int_setting(
+    "JOBTRACK_AI_RATE_WINDOW_SECONDS", DEFAULT_AI_RATE_LIMIT_WINDOW_SECONDS, minimum=1
+)
+
+# Models the AI features can use. The requests in ats_service.py send the
+# server-side fallback beta, fallbacks="default" and output_config.effort,
+# which other models reject, so any other value turns the AI features off
+# (with a message naming this setting) instead of failing every request.
+# The first one is the default; claude-sonnet-5-5 trades some quality for
+# lower cost.
+SUPPORTED_MODELS: tuple[str, ...] = (
+    "claude-opus-5-5",
+    "claude-opus-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2",
+    "claude-fable-5-1",
+)
+
+# Claude model used for the AI features. Left empty (as in "ANTHROPIC_MODEL="
+# in a .env file) it means the default, not a model named "".
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "").strip() or SUPPORTED_MODELS[0]

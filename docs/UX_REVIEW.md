@@ -86,4 +86,4 @@ December 2026. Covers the web interface in `frontend/` and the API it relies on.
 4. **Kanban view** of the pipeline, with a keyboard-accessible alternative to drag and drop.
 5. **Screen reader pass** with NVDA and VoiceOver. Automated checks and keyboard tests cover a lot, but not everything.
 6. **Front-end tests:** the Playwright flows used for this review could go into CI.
-7. `setup_jobtrack.py` still generates the v1 frontend; retire it or update it.
+7. ~~`setup_jobtrack.py` still generates the v1 frontend; retire it or update it.~~ Done: the script was removed.

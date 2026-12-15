@@ -9,7 +9,6 @@ docs/
 # Scripts
 start.bat
 start.sh
-setup_jobtrack.py
 scripts/
 
 # Tests

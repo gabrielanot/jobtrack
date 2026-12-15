@@ -4,17 +4,21 @@ Main entry point for the API
 """
 
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .ats_service import AIServiceError, is_configured
-from .config import ALLOWED_HOSTS, FRONTEND_DIR
+from .ats_service import AIServiceError, has_credentials, model_problem
+from .config import ALLOWED_HOSTS, FRONTEND_DIR, SETTING_WARNINGS
 from .database import db
+from .models import salary_fields
 from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
 
 API_VERSION = "1.0.0"
@@ -25,7 +29,11 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.initialize_schema()
-    if not is_configured():
+    for warning in SETTING_WARNINGS:
+        logger.warning(warning)
+    if problem := model_problem():
+        logger.warning("%s Job tracking works as usual.", problem)
+    if not has_credentials():
         logger.warning(
             "No Anthropic API key: job tracking works, but the AI features "
             "(ATS analysis, cover letters, URL import) are off until a key is added in Settings"
@@ -85,7 +93,57 @@ for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
 @app.exception_handler(AIServiceError)
 def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
     """Report a failed AI request with the status and message the error carries."""
-    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+    retry_after = getattr(exc, "retry_after", None)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": str(exc)},
+        headers={"Retry-After": str(retry_after)} if retry_after is not None else None,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """
+    FastAPI's usual 422, except that salary-range errors echo only the salary.
+
+    The range is checked by a validator on the whole request model, so
+    pydantic reports the whole body as the error's input, job description
+    and all. Every other error is passed on unchanged.
+    """
+    errors = [
+        {**error, "input": salary_fields(error.get("input"))}
+        if error.get("type") == "salary_range"
+        else error
+        for error in exc.errors()
+    ]
+    return await request_validation_exception_handler(
+        request, RequestValidationError(errors, body=exc.body)
+    )
+
+
+def is_database_busy(exc: sqlite3.OperationalError) -> bool:
+    """Whether SQLite gave up waiting for another connection's lock (SQLITE_BUSY)."""
+    return (
+        getattr(exc, "sqlite_errorname", None) == "SQLITE_BUSY" or str(exc) == "database is locked"
+    )
+
+
+@app.exception_handler(sqlite3.OperationalError)
+def database_busy_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+    """
+    Report a database that stayed locked as a temporary problem, not a crash.
+
+    A write waits for another request's lock for Database.busy_timeout
+    seconds; if that runs out, retrying later is the right answer. Any other
+    OperationalError is a real fault and is re-raised as usual.
+    """
+    if not is_database_busy(exc):
+        raise exc
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "JobTrack is busy saving other changes. Try again in a moment."},
+        headers={"Retry-After": "1"},
+    )
 
 
 @app.get("/api")

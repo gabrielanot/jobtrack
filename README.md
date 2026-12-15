@@ -112,6 +112,10 @@ Use this if you already have [Docker Desktop](https://www.docker.com/products/do
 
 To stop it, run `docker-compose down`.
 
+The container runs JobTrack as an unprivileged user (`jobtrack`, uid 10001), not as root. When it starts, it makes that user the owner of the `data` and `uploads/resumes` folders and the files directly in them, including files an older version created as root. On Linux this ownership shows on the host too, so you may need `sudo` to change or delete those files outside Docker.
+
+To avoid that on a Linux host, run it as your own user instead: add `PUID` and `PGID` to `.env` with the values `id -u` and `id -g` show (for example `PUID=1000` and `PGID=1000`), then run `docker-compose up -d` again. The folders and the files directly in them, including ones owned by 10001 before, then become yours. Set both or neither; `0` (root) is refused and the container stops with a message. On Docker Desktop (Mac, Windows) you don't need them.
+
 ---
 
 ## 📖 How to Use
@@ -238,7 +242,9 @@ The API key is normally set in JobTrack's **Settings** page. When running from t
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | - | Enables the AI features (ATS analysis, cover letters, URL import). Job tracking works without it. A key saved in Settings takes precedence. |
-| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for the AI features. `claude-sonnet-5-5` costs less per request. |
+| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Claude model used for the AI features: `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-fable-5-1`. `claude-sonnet-5-5` costs less per request. With any other value the AI features are off (Settings says why) and job tracking keeps working. |
+| `JOBTRACK_AI_RATE_LIMIT` | `20` | How many requests to Anthropic (analyses, cover letters, imports, API key checks) are allowed in any rolling window; more get "429 Too Many Requests". Requests refused before reaching Anthropic do not count. `0` turns the limit off. An invalid value is reported as a warning at startup and the default is used. |
+| `JOBTRACK_AI_RATE_WINDOW_SECONDS` | `60` | The length of that window, in seconds (at least 1; an invalid value falls back to the default, with a warning). |
 | `DATABASE_PATH` | `jobtrack.db` | Where the SQLite database is stored. |
 | `UPLOAD_DIR` | `uploads/resumes` | Where uploaded resume files are stored. |
 | `SETTINGS_PATH` | `settings.json` next to the database | Where the API key saved in Settings is stored. |
@@ -256,6 +262,7 @@ jobtrack/
 │       ├── models.py         # Request/response models
 │       ├── crud.py           # Shared SQL helpers
 │       ├── tracking.py       # Status history and funnel statistics
+│       ├── rate_limit.py     # Limit on AI requests
 │       ├── ats_service.py    # Claude AI features
 │       ├── file_service.py   # Resume parsing
 │       ├── user_settings.py  # Settings saved from the app (API key)
@@ -269,7 +276,8 @@ jobtrack/
 ├── tests/                    # API and database tests
 ├── start.bat                 # Windows launcher
 ├── start.sh                  # Mac/Linux launcher
-└── requirements.txt
+├── requirements.txt          # What the app needs to run
+└── requirements-dev.txt      # Plus the test and lint tools
 ```
 
 ## 🛠️ Manual Setup
@@ -302,6 +310,7 @@ jobtrack/
 ## 🧪 Development
 
 ```bash
+pip install -r requirements-dev.txt    # the app's dependencies plus pytest and ruff
 pytest tests/ -v                       # run the tests
 ruff check backend/ tests/             # lint
 ruff format backend/ tests/            # format

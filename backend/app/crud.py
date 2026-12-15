@@ -7,12 +7,36 @@ request data. Values are always bound as parameters.
 """
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from fastapi import HTTPException
 
 # SQLite integers are 64-bit: a larger id cannot match a row (and cannot be bound).
 MAX_ID = 2**63 - 1
+
+
+@contextmanager
+def write_transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """
+    One transaction that holds the database write lock from its first statement.
+
+    Use it when a write depends on what was just read: SQLite's default
+    (deferred) transaction only locks at the first write, so two requests can
+    both read the same row before either writes, and one acts on stale data.
+    BEGIN IMMEDIATE makes the second request wait (up to the connection's busy
+    timeout) until the first has committed, so its reads see the result.
+
+    Commits when the block ends normally and rolls back on any exception,
+    including a 404 or a validation error raised after a write.
+    """
+    # `with conn` commits or rolls back whatever transaction is open, including
+    # one started explicitly: the sqlite3 module only adds its own implicit
+    # BEGIN when no transaction is open.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
 
 
 def fetch_or_404(conn: sqlite3.Connection, table: str, row_id: int, label: str) -> dict[str, Any]:

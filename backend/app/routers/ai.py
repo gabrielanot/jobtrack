@@ -27,6 +27,7 @@ from ..models import (
     JobExtractResponse,
 )
 
+# The AI rate limit is taken in ats_service, right before a request is sent.
 router = APIRouter(prefix="/api", tags=["ai"])
 
 

@@ -19,8 +19,8 @@ from urllib.parse import urlparse
 import anthropic
 from pydantic import BaseModel, Field
 
-from . import user_settings
-from .config import ANTHROPIC_MODEL
+from . import rate_limit, user_settings
+from .config import ANTHROPIC_MODEL, SUPPORTED_MODELS
 
 # Thinking is always on for current models and counts toward max_tokens, so the
 # limit must leave room for it on top of the reply.
@@ -56,6 +56,16 @@ class AINotConfiguredError(AIServiceError):
     """No Claude API credentials are available."""
 
     status_code = 503
+
+
+class AIRateLimitedError(AIServiceError):
+    """Too many requests to Anthropic recently. `retry_after` is in whole seconds."""
+
+    status_code = 429
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class InvalidAPIKeyError(AIServiceError):
@@ -123,17 +133,91 @@ def _client() -> anthropic.Anthropic:
     return _client_with(user_settings.saved_api_key())
 
 
-def is_configured() -> bool:
+def has_credentials() -> bool:
     """Whether Claude API credentials are available."""
     client = _client()
     return bool(client.api_key or client.auth_token or client.credentials)
+
+
+def model_problem() -> str | None:
+    """Why the configured model cannot be used, naming the setting to change, or None."""
+    if ANTHROPIC_MODEL in SUPPORTED_MODELS:
+        return None
+    return (
+        f"The AI features are off because ANTHROPIC_MODEL is set to {ANTHROPIC_MODEL!r}, "
+        f"which JobTrack does not support. Set ANTHROPIC_MODEL to one of "
+        f"{', '.join(SUPPORTED_MODELS)}, or remove it to use {SUPPORTED_MODELS[0]}."
+    )
+
+
+# What keeps the AI features off, as reported by setup_problem_code(). The
+# frontend words the missing key itself; any other problem it shows as sent.
+NO_KEY = "no_key"
+UNSUPPORTED_MODEL = "unsupported_model"
+
+
+def setup_problem_code() -> str | None:
+    """
+    What keeps the AI features off (NO_KEY or UNSUPPORTED_MODEL), or None if nothing.
+
+    The model is checked first: adding a key would not help if the model is wrong.
+    """
+    if model_problem():
+        return UNSUPPORTED_MODEL
+    if not has_credentials():
+        return NO_KEY
+    return None
+
+
+def setup_problem() -> str | None:
+    """Why the AI features cannot be used, in words the user can act on, or None."""
+    code = setup_problem_code()
+    if code == UNSUPPORTED_MODEL:
+        return model_problem()
+    if code == NO_KEY:
+        return "AI features are not set up yet. Add your Anthropic API key in Settings."
+    return None
+
+
+def is_configured() -> bool:
+    """Whether the AI features can be used: credentials are available and the model is supported."""
+    return setup_problem() is None
 
 
 def credentials_source() -> str | None:
     """Where the credentials in use come from: "app" (Settings), "environment" or None."""
     if user_settings.saved_api_key():
         return "app"
-    return "environment" if is_configured() else None
+    return "environment" if has_credentials() else None
+
+
+def _rate_limited(wait: float) -> AIRateLimitedError:
+    seconds, message = rate_limit.describe_wait(rate_limit.ai_limiter, wait)
+    return AIRateLimitedError(message, retry_after=seconds)
+
+
+def _count_request_to_anthropic() -> None:
+    """
+    Count one request toward the AI rate limit, or raise AIRateLimitedError.
+
+    Called right before a request is sent, after every check that could
+    refuse it, so that refused and invalid requests never use up the limit.
+    """
+    wait = rate_limit.ai_limiter.try_acquire()
+    if wait is not None:
+        raise _rate_limited(wait)
+
+
+def _refuse_if_rate_limited() -> None:
+    """
+    Raise AIRateLimitedError if the AI limit is already reached, counting nothing.
+
+    For work done before a request to Anthropic (downloading a job page), so
+    a client looping past the limit cannot keep the app fetching pages.
+    """
+    wait = rate_limit.ai_limiter.wait_time()
+    if wait is not None:
+        raise _rate_limited(wait)
 
 
 def check_api_key(api_key: str) -> bool:
@@ -141,8 +225,10 @@ def check_api_key(api_key: str) -> bool:
     Ask Anthropic whether an API key works, without spending tokens.
 
     Returns True if the key was accepted and False if it could not be checked
-    (no connection, service error). Raises InvalidAPIKeyError if it was rejected.
+    (no connection, service error). Raises InvalidAPIKeyError if it was rejected,
+    and AIRateLimitedError if too many AI requests were made recently.
     """
+    _count_request_to_anthropic()
     try:
         anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=15).models.list(limit=1)
     except anthropic.AuthenticationError as e:
@@ -160,10 +246,9 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
 
     With `output_format`, the reply is constrained to that schema and parsed.
     """
-    if not is_configured():
-        raise AINotConfiguredError(
-            "AI features are not set up yet. Add your Anthropic API key in Settings."
-        )
+    if problem := setup_problem():
+        raise AINotConfiguredError(problem)
+    _count_request_to_anthropic()
 
     messages = _client().beta.messages
     request: dict[str, Any] = {
@@ -275,6 +360,9 @@ def extract_job_details(job_description: str) -> dict:
 
 def fetch_and_extract_from_url(url: str) -> dict:
     """Fetch a job posting page and extract its details, including the description."""
+    # Only the request to Anthropic counts toward the limit (in _send), but
+    # once the limit is reached the page is not even fetched.
+    _refuse_if_rate_limited()
     page_text = fetch_page_text(url)
     posting = _ask_for(
         JobPosting,
@@ -333,6 +421,13 @@ def _require_public_address(address: str) -> None:
 
 def _create_public_connection(address, *args, **kwargs) -> socket.socket:
     """socket.create_connection, refusing to talk to non-public addresses."""
+    # Refuse before connecting, so the answer for a non-public host is the
+    # same whether or not something listens on that port: otherwise the
+    # import could be used to probe the local network. urllib opens every
+    # connection here, so redirect targets are checked too.
+    host, port = address[0], address[1]
+    for *_, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        _require_public_address(sockaddr[0])
     sock = socket.create_connection(address, *args, **kwargs)
     try:
         # Checked on the connected socket, so every redirect is covered and a

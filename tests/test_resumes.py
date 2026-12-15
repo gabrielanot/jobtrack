@@ -5,15 +5,8 @@ import pathlib
 import pytest
 
 from backend.app.database import db
-from backend.app.routers import resumes
 
-
-@pytest.fixture(autouse=True)
-def upload_dir(tmp_path, monkeypatch):
-    """Keep uploaded files out of the working tree."""
-    target = tmp_path / "uploads"
-    monkeypatch.setattr(resumes, "UPLOAD_DIR", target)
-    return target
+# Uploads go to the upload_dir fixture (tests/conftest.py), never the working tree.
 
 
 def upload(client, name="cv.txt", body=b"Python developer with SQL experience"):
