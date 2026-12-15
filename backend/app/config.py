@@ -37,8 +37,16 @@ ALLOWED_HOSTS = [h for h in os.getenv("JOBTRACK_ALLOWED_HOSTS", "").split(",") i
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
-def _int_setting(name: str, default: int, minimum: int = 0) -> int:
-    """A whole number from the environment, failing at startup with a readable error if invalid."""
+# Problems found in the settings above, logged as warnings at startup (main.py).
+# A mistyped setting falls back to its default instead of stopping the app,
+# the same way an unsupported model turns only the AI features off.
+SETTING_WARNINGS: list[str] = []
+
+
+def _int_setting(
+    name: str, default: int, minimum: int = 0, warnings: list[str] = SETTING_WARNINGS
+) -> int:
+    """A whole number from the environment; an invalid one is reported in `warnings`."""
     raw = os.getenv(name, "").strip()
     if not raw:
         return default
@@ -47,15 +55,23 @@ def _int_setting(name: str, default: int, minimum: int = 0) -> int:
     except ValueError:
         value = minimum - 1
     if value < minimum:
-        raise ValueError(f"{name} must be a whole number of {minimum} or more, not {raw!r}")
+        warnings.append(
+            f"{name} must be a whole number of {minimum} or more, not {raw!r}; "
+            f"using the default, {default}."
+        )
+        return default
     return value
 
 
 # How many AI requests (each one billed to the user's Anthropic account) are
 # allowed in any rolling window of this many seconds. 0 requests turns the
 # limit off.
-AI_RATE_LIMIT_REQUESTS = _int_setting("JOBTRACK_AI_RATE_LIMIT", 20)
-AI_RATE_LIMIT_WINDOW_SECONDS = _int_setting("JOBTRACK_AI_RATE_WINDOW_SECONDS", 60, minimum=1)
+DEFAULT_AI_RATE_LIMIT_REQUESTS = 20
+DEFAULT_AI_RATE_LIMIT_WINDOW_SECONDS = 60
+AI_RATE_LIMIT_REQUESTS = _int_setting("JOBTRACK_AI_RATE_LIMIT", DEFAULT_AI_RATE_LIMIT_REQUESTS)
+AI_RATE_LIMIT_WINDOW_SECONDS = _int_setting(
+    "JOBTRACK_AI_RATE_WINDOW_SECONDS", DEFAULT_AI_RATE_LIMIT_WINDOW_SECONDS, minimum=1
+)
 
 # Models the AI features can use. The requests in ats_service.py send the
 # server-side fallback beta, fallbacks="default" and output_config.effort,

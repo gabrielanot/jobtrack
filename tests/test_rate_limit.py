@@ -4,9 +4,13 @@ AI rate limit tests.
 The clock is replaced, so nothing here waits for real time to pass.
 """
 
+import os
+import subprocess
+import sys
 import threading
 from collections import deque
 from contextlib import suppress
+from pathlib import Path
 
 import pytest
 
@@ -123,14 +127,58 @@ def test_limit_settings_are_read_from_the_environment(monkeypatch):
     monkeypatch.setenv("JOBTRACK_AI_RATE_LIMIT", "")
     assert config._int_setting("JOBTRACK_AI_RATE_LIMIT", 20) == 20
 
-    for bad in ("lots", "-1", "2.5"):
-        monkeypatch.setenv("JOBTRACK_AI_RATE_LIMIT", bad)
-        with pytest.raises(ValueError, match="JOBTRACK_AI_RATE_LIMIT must be a whole number"):
-            config._int_setting("JOBTRACK_AI_RATE_LIMIT", 20)
 
+@pytest.mark.parametrize("bad", ["lots", "-1", "2.5"])
+def test_an_invalid_limit_setting_falls_back_to_the_default_with_a_warning(monkeypatch, bad):
+    monkeypatch.setenv("JOBTRACK_AI_RATE_LIMIT", bad)
+    warnings = []
+
+    assert config._int_setting("JOBTRACK_AI_RATE_LIMIT", 20, warnings=warnings) == 20
+    assert warnings == [
+        f"JOBTRACK_AI_RATE_LIMIT must be a whole number of 0 or more, not {bad!r}; "
+        "using the default, 20."
+    ]
+
+
+def test_a_zero_window_falls_back_to_the_default(monkeypatch):
     monkeypatch.setenv("JOBTRACK_AI_RATE_WINDOW_SECONDS", "0")
-    with pytest.raises(ValueError, match="of 1 or more, not '0'"):
-        config._int_setting("JOBTRACK_AI_RATE_WINDOW_SECONDS", 60, minimum=1)
+    warnings = []
+
+    value = config._int_setting("JOBTRACK_AI_RATE_WINDOW_SECONDS", 60, minimum=1, warnings=warnings)
+
+    assert value == 60
+    assert "JOBTRACK_AI_RATE_WINDOW_SECONDS must be a whole number of 1 or more" in warnings[0]
+
+
+def test_the_app_starts_with_invalid_limit_settings_and_says_so(tmp_path):
+    script = (
+        "import logging\n"
+        "logging.basicConfig(format='%(levelname)s %(message)s')\n"
+        "from fastapi.testclient import TestClient\n"
+        "from backend.app import rate_limit\n"
+        "from backend.app.main import app\n"
+        "with TestClient(app) as client:\n"
+        "    print(client.get('/api').status_code)\n"
+        "print(rate_limit.ai_limiter.limit, rate_limit.ai_limiter.window)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+        env={
+            **os.environ,
+            "DATABASE_PATH": str(tmp_path / "api.db"),
+            "JOBTRACK_AI_RATE_LIMIT": "lots",
+            "JOBTRACK_AI_RATE_WINDOW_SECONDS": "-5",
+        },
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["200", "20", "60"]
+    assert "WARNING JOBTRACK_AI_RATE_LIMIT must be a whole number" in result.stderr
+    assert "WARNING JOBTRACK_AI_RATE_WINDOW_SECONDS must be a whole number" in result.stderr
 
 
 # ---------- The endpoints ----------

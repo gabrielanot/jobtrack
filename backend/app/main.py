@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .ats_service import AIServiceError, has_credentials, model_problem
-from .config import ALLOWED_HOSTS, FRONTEND_DIR
+from .config import ALLOWED_HOSTS, FRONTEND_DIR, SETTING_WARNINGS
 from .database import db
 from .routers import ai, contacts, interviews, jobs, meta, resumes, settings, stats
 
@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.initialize_schema()
+    for warning in SETTING_WARNINGS:
+        logger.warning(warning)
     if problem := model_problem():
         logger.warning("%s Job tracking works as usual.", problem)
     if not has_credentials():
