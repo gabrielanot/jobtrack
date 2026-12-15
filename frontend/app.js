@@ -16,7 +16,7 @@ const ROUTES = ['dashboard', 'jobs', 'resumes', 'ats', 'cover-letter', 'settings
 const WELCOME_HIDDEN_KEY = 'jobtrack.welcomeHidden';
 
 const state = {
-    meta: { stages: [], interview_types: [], interview_outcomes: [], ai_enabled: false },
+    meta: { stages: [], interview_types: [], interview_outcomes: [], ai_enabled: false, ai_problem: null, ai_problem_code: null },
     jobs: [],
     resumes: [],
     jobsWithDescriptions: [],
@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function loadMeta() {
     try {
         state.meta = await api('/api/meta');
-        setAiAvailability(state.meta.ai_enabled);
+        setAiAvailability(state.meta.ai_enabled, state.meta.ai_problem_code, state.meta.ai_problem);
     } catch (error) {
         // api() already reported an unreachable server
     }
@@ -96,7 +96,7 @@ function describeError(detail, status) {
 function setOffline(offline) {
     $('#offline-banner').hidden = !offline;
     if (offline) setAiStatus('offline', 'Server offline');
-    else if ($('#ai-status').dataset.state === 'offline') setAiAvailability(state.meta.ai_enabled);
+    else if ($('#ai-status').dataset.state === 'offline') setAiAvailability(state.meta.ai_enabled, state.meta.ai_problem_code, state.meta.ai_problem);
 }
 
 // ==========================================================================
@@ -204,10 +204,26 @@ function setAiStatus(stateName, text) {
     status.textContent = text;
 }
 
-function setAiAvailability(enabled) {
+// The server's explanation of why the AI features are off, or null to keep the
+// page's own wording. A missing key keeps the page's wording, which says where
+// to add one; anything else (such as an unsupported model) is shown as sent.
+function aiProblemText(problemCode, problem) {
+    return problemCode && problemCode !== 'no_key' && problem ? problem : null;
+}
+
+function setAiAvailability(enabled, problemCode = null, problem = null) {
     state.meta.ai_enabled = enabled;
+    state.meta.ai_problem_code = enabled ? null : problemCode;
+    state.meta.ai_problem = enabled ? null : problem;
     setAiStatus(enabled ? 'on' : 'off', enabled ? 'AI features on' : 'AI features off');
     $$('[data-ai-banner]').forEach(banner => { banner.hidden = enabled; });
+    const reason = enabled ? null : aiProblemText(problemCode, problem);
+    $$('[data-ai-problem]').forEach(element => {
+        // The markup holds the missing-key wording; keep it to put back later.
+        if (element.dataset.defaultHtml === undefined) element.dataset.defaultHtml = element.innerHTML;
+        if (reason) element.textContent = reason + (element.dataset.aiProblemSuffix || '');
+        else element.innerHTML = element.dataset.defaultHtml;
+    });
     $$('[data-ai-action]').forEach(button => { button.disabled = !enabled; });
     // Without AI the URL import can't work: say where to turn it on instead of showing a dead field
     $$('#import-box .label, #import-box .import-row, #job-import-hint').forEach(element => { element.hidden = !enabled; });
@@ -1322,11 +1338,12 @@ async function loadSettings() {
 
 function renderSettings(settings) {
     const ai = settings.ai;
-    setAiAvailability(ai.configured);
+    setAiAvailability(ai.configured, ai.problem_code, ai.problem);
 
     $('#settings-ai-status').dataset.state = ai.configured ? 'on' : 'off';
     // A key alone may not be enough (e.g. an unsupported model), so say why they are off.
-    setText('#settings-ai-text', ai.configured ? 'The AI features are on' : ai.problem || 'The AI features are off');
+    setText('#settings-ai-text', ai.configured ? 'The AI features are on'
+        : aiProblemText(ai.problem_code, ai.problem) || 'The AI features are off');
 
     $('#settings-ai-facts').hidden = !ai.source;
     setText('#settings-key-desc', ai.source === 'app'
@@ -1353,16 +1370,27 @@ async function saveApiKey() {
         input.type = 'password';
         $('#api-key-reveal').setAttribute('aria-pressed', 'false');
         renderSettings(result);
-        toast(result.verified
-            ? 'Key saved. The AI features are on.'
-            : "Key saved, but Anthropic couldn't be reached to check it. Check your internet connection.",
-        result.verified ? 'success' : 'info');
+        const saved = keySavedToast(result);
+        toast(saved.message, saved.type);
     } catch (error) {
         // A rejected key is a problem with what was typed: show it on the field
         showErrors([['api-key-input', error.message]]);
     } finally {
         setBusy(button, false);
     }
+}
+
+// What to tell the user after a key was saved. Saving a key does not always
+// turn the AI features on (the model may be unsupported), so the message
+// follows what the server reports, not just whether the key was accepted.
+function keySavedToast(result) {
+    if (!result.ai.configured) {
+        return { message: `Key saved, but the AI features are still off. ${result.ai.problem || ''}`.trim(), type: 'error' };
+    }
+    if (!result.verified) {
+        return { message: "Key saved, but Anthropic couldn't be reached to check it. Check your internet connection.", type: 'info' };
+    }
+    return { message: 'Key saved. The AI features are on.', type: 'success' };
 }
 
 async function removeApiKey() {

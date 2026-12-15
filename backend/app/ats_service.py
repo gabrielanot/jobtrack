@@ -150,15 +150,31 @@ def model_problem() -> str | None:
     )
 
 
-def setup_problem() -> str | None:
+# What keeps the AI features off, as reported by setup_problem_code(). The
+# frontend words the missing key itself; any other problem it shows as sent.
+NO_KEY = "no_key"
+UNSUPPORTED_MODEL = "unsupported_model"
+
+
+def setup_problem_code() -> str | None:
     """
-    Why the AI features cannot be used, in words the user can act on, or None.
+    What keeps the AI features off (NO_KEY or UNSUPPORTED_MODEL), or None if nothing.
 
     The model is checked first: adding a key would not help if the model is wrong.
     """
-    if problem := model_problem():
-        return problem
+    if model_problem():
+        return UNSUPPORTED_MODEL
     if not has_credentials():
+        return NO_KEY
+    return None
+
+
+def setup_problem() -> str | None:
+    """Why the AI features cannot be used, in words the user can act on, or None."""
+    code = setup_problem_code()
+    if code == UNSUPPORTED_MODEL:
+        return model_problem()
+    if code == NO_KEY:
         return "AI features are not set up yet. Add your Anthropic API key in Settings."
     return None
 

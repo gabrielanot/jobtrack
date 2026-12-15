@@ -76,6 +76,7 @@ def test_saving_a_key_checks_it_and_stores_it(
     assert body["ai"] == {
         "configured": True,
         "problem": None,
+        "problem_code": None,
         "source": "app",
         "key_ending": "WXYZ",
         "model": ats_service.ANTHROPIC_MODEL,

@@ -235,10 +235,12 @@ def test_unsupported_model_turns_the_ai_features_off_with_a_clear_message(client
     assert "'claude-haiku-4-5'" in detail
     assert all(model in detail for model in config.SUPPORTED_MODELS)
     assert ai.requests == []  # nothing was sent to Anthropic
-    assert client.get("/api/meta").json()["ai_enabled"] is False
+    meta = client.get("/api/meta").json()
+    assert meta["ai_enabled"] is False
+    assert (meta["ai_problem_code"], meta["ai_problem"]) == ("unsupported_model", detail)
     settings = client.get("/api/settings").json()["ai"]
     assert settings["configured"] is False
-    assert settings["problem"] == detail
+    assert (settings["problem_code"], settings["problem"]) == ("unsupported_model", detail)
     assert settings["model"] == "claude-haiku-4-5"
 
 
@@ -290,3 +292,18 @@ def test_an_empty_model_setting_means_the_default(value):
 
 def test_the_model_setting_is_trimmed():
     assert configured_model(ANTHROPIC_MODEL=" claude-sonnet-5-5 ") == "claude-sonnet-5-5"
+
+
+def test_meta_says_why_the_ai_features_are_off(client, ai, monkeypatch):
+    meta = client.get("/api/meta").json()
+    assert (meta["ai_enabled"], meta["ai_problem"], meta["ai_problem_code"]) == (True, None, None)
+
+    monkeypatch.setattr(
+        ats_service,
+        "_client",
+        lambda: SimpleNamespace(api_key=None, auth_token=None, credentials=None),
+    )
+    meta = client.get("/api/meta").json()
+    assert meta["ai_enabled"] is False
+    assert meta["ai_problem_code"] == "no_key"
+    assert "Add your Anthropic API key" in meta["ai_problem"]

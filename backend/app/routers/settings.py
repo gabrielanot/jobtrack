@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .. import ats_service, user_settings
-from ..ats_service import check_api_key, credentials_source, setup_problem
+from ..ats_service import check_api_key, credentials_source, setup_problem, setup_problem_code
 from ..database import db
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -24,6 +24,7 @@ def _current() -> dict:
             "configured": problem is None,
             # Why the AI features are off, e.g. an unsupported model; None when they are on.
             "problem": problem,
+            "problem_code": setup_problem_code(),
             "source": credentials_source(),
             # Enough to recognize the key, never the key itself.
             "key_ending": saved[-4:] if saved else None,
