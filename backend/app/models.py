@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
+from pydantic_core import PydanticCustomError
 
 from .domain import InterviewOutcome, InterviewType, Stage
 
@@ -33,6 +34,28 @@ class PatchModel(BaseModel):
 # ==================== JOB MODELS ====================
 
 
+def salary_range_error(salary_min: int | None, salary_max: int | None) -> str | None:
+    """
+    Why a salary range is invalid, in words the user can act on, or None if it is valid.
+
+    A range with only one bound (or none) is always valid: "from" or "up to".
+    """
+    if salary_min is not None and salary_max is not None and salary_min > salary_max:
+        return (
+            f"The minimum salary ({salary_min}) cannot be higher than "
+            f"the maximum salary ({salary_max})."
+        )
+    return None
+
+
+def _check_salary_range(salary_min: int | None, salary_max: int | None) -> None:
+    error = salary_range_error(salary_min, salary_max)
+    if error:
+        # A custom error keeps the message as written, without pydantic's
+        # "Value error, " prefix, since the frontend shows it to the user.
+        raise PydanticCustomError("salary_range", error)
+
+
 class JobBase(BaseModel):
     """Job fields shared by requests and responses"""
 
@@ -52,6 +75,11 @@ class JobCreate(JobBase):
     status: Stage = Stage.WISHLIST
     date_applied: date | None = None
 
+    @model_validator(mode="after")
+    def _salary_range_is_ordered(self) -> Self:
+        _check_salary_range(self.salary_min, self.salary_max)
+        return self
+
 
 class JobUpdate(PatchModel):
     """Model for updating a job (all fields optional)"""
@@ -68,6 +96,13 @@ class JobUpdate(PatchModel):
     date_applied: date | None = None
     notes: str | None = None
     job_description: str | None = None
+
+    @model_validator(mode="after")
+    def _salary_range_is_ordered(self) -> Self:
+        # Only when both bounds are in the request; a range completed by the
+        # value already saved is checked by the endpoint, which can read it.
+        _check_salary_range(self.salary_min, self.salary_max)
+        return self
 
 
 class Job(JobBase):
