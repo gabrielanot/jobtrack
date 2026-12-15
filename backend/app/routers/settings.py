@@ -2,13 +2,12 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .. import ats_service, user_settings
 from ..ats_service import check_api_key, credentials_source, setup_problem
 from ..database import db
-from ..rate_limit import limit_ai_requests
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -40,8 +39,8 @@ def get_settings():
     return _current()
 
 
-# Checking the key calls Anthropic, so it counts toward the AI rate limit.
-@router.put("/api-key", dependencies=[Depends(limit_ai_requests)])
+# Checking the key calls Anthropic, so check_api_key counts it toward the AI rate limit.
+@router.put("/api-key")
 def save_api_key(update: APIKeyUpdate):
     """Check an Anthropic API key with Anthropic and save it"""
     api_key = update.api_key.strip()

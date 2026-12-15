@@ -13,8 +13,6 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-from fastapi import HTTPException
-
 from .config import AI_RATE_LIMIT_REQUESTS, AI_RATE_LIMIT_WINDOW_SECONDS
 
 
@@ -57,22 +55,20 @@ class RateLimiter:
             self._calls.clear()
 
 
-# One limiter shared by every endpoint that calls Anthropic.
+# One limiter shared by every request to Anthropic (see ats_service): only
+# calls that are actually sent count, not ones refused before that.
 ai_limiter = RateLimiter(AI_RATE_LIMIT_REQUESTS, AI_RATE_LIMIT_WINDOW_SECONDS)
 
 
-def limit_ai_requests() -> None:
-    """FastAPI dependency: refuse the request with a 429 when the AI limit is reached."""
-    wait = ai_limiter.try_acquire()
-    if wait is None:
-        return
+def describe_wait(limiter: RateLimiter, wait: float) -> tuple[int, str]:
+    """
+    The whole seconds to send as Retry-After, and the message for the user.
+
+    Never 0 seconds, which would invite an immediate retry loop.
+    """
     seconds = max(1, math.ceil(wait))
-    raise HTTPException(
-        status_code=429,
-        detail=(
-            f"Too many AI requests: JobTrack allows {ai_limiter.limit} every "
-            f"{ai_limiter.window:g} seconds. Try again in {seconds} "
-            f"{'second' if seconds == 1 else 'seconds'}."
-        ),
-        headers={"Retry-After": str(seconds)},
+    return seconds, (
+        f"Too many AI requests: JobTrack allows {limiter.limit} every "
+        f"{limiter.window:g} seconds. Try again in {seconds} "
+        f"{'second' if seconds == 1 else 'seconds'}."
     )

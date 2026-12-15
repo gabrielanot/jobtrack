@@ -90,7 +90,12 @@ for module in (jobs, interviews, contacts, stats, resumes, ai, meta, settings):
 @app.exception_handler(AIServiceError)
 def ai_error_handler(request: Request, exc: AIServiceError) -> JSONResponse:
     """Report a failed AI request with the status and message the error carries."""
-    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+    retry_after = getattr(exc, "retry_after", None)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": str(exc)},
+        headers={"Retry-After": str(retry_after)} if retry_after is not None else None,
+    )
 
 
 def is_database_busy(exc: sqlite3.OperationalError) -> bool:

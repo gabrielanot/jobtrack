@@ -11,12 +11,13 @@ import threading
 from collections import deque
 from contextlib import suppress
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from backend.app import config, rate_limit
+from backend.app import ats_service, config, rate_limit
+from backend.app.ats_service import JobDetails
 from backend.app.rate_limit import RateLimiter
-from backend.app.routers import settings as settings_router
 
 
 class FakeClock:
@@ -184,55 +185,100 @@ def test_the_app_starts_with_invalid_limit_settings_and_says_so(tmp_path):
 # ---------- The endpoints ----------
 
 
+class FakeAnthropic:
+    """Stands in for the Claude API: counts what would have been sent to Anthropic."""
+
+    def __init__(self):
+        self.sent = []
+        self.api_key = "test-key"
+        self.auth_token = None
+        self.credentials = None
+        self.beta = SimpleNamespace(messages=SimpleNamespace(parse=self._parse))
+        self.models = SimpleNamespace(list=lambda **kwargs: self.sent.append("key check"))
+
+    def _parse(self, **request):
+        self.sent.append(request["model"])
+        details = JobDetails(
+            company="Acme", position="Engineer", location=None, salary_min=None, salary_max=None
+        )
+        return SimpleNamespace(stop_reason="end_turn", parsed_output=details, content=[])
+
+
 @pytest.fixture
-def key_check(monkeypatch):
-    """Accept any key without calling Anthropic."""
-    monkeypatch.setattr(settings_router, "check_api_key", lambda api_key: True)
+def anthropic_api(monkeypatch):
+    fake = FakeAnthropic()
+    monkeypatch.setattr(ats_service, "_client", lambda: fake)
+    # check_api_key builds its own client for the key being checked.
+    monkeypatch.setattr(ats_service.anthropic, "Anthropic", lambda **kwargs: fake)
+    return fake
 
 
-def extract_from_url(client):
-    # Refused before anything is fetched or sent to Anthropic, but still counted.
-    return client.post("/api/ats/extract-from-url", json={"url": "ftp://example.com/job"})
+def extract_job(client):
+    return client.post("/api/ats/extract-job", json={"job_description": "Engineer at Acme"})
 
 
 def save_key(client):
     return client.put("/api/settings/api-key", json={"api_key": "sk-ant-api03-test"})
 
 
-def test_ai_endpoints_and_the_key_check_share_one_limit(client, ai_limit, clock, key_check):
-    assert extract_from_url(client).status_code == 400
+def test_ai_requests_and_the_key_check_share_one_limit(client, ai_limit, clock, anthropic_api):
+    assert extract_job(client).status_code == 200
     clock.now += 10
-    assert save_key(client).status_code == 200
+    assert save_key(client).json()["verified"] is True
     clock.now += 10
-    assert client.post("/api/ats/extract-job", json={}).status_code == 422
+    assert extract_job(client).status_code == 200
     clock.now += 10
 
-    for response in (extract_from_url(client), save_key(client)):
+    for response in (extract_job(client), save_key(client)):
         assert response.status_code == 429
         assert response.headers["Retry-After"] == "30"
         assert response.json()["detail"] == (
             "Too many AI requests: JobTrack allows 3 every 60 seconds. Try again in 30 seconds."
         )
+    # The refused requests never reached Anthropic, and the refused key was not saved.
+    assert anthropic_api.sent == ["claude-opus-5-5", "key check", "claude-opus-5-5"]
 
 
-def test_requests_are_allowed_again_once_the_window_has_room(client, ai_limit, clock):
+def test_requests_are_allowed_again_once_the_window_has_room(
+    client, ai_limit, clock, anthropic_api
+):
     for _ in range(3):
-        extract_from_url(client)
-    assert extract_from_url(client).status_code == 429
+        extract_job(client)
+    assert extract_job(client).status_code == 429
 
     clock.now += 59.5
-    response = extract_from_url(client)
+    response = extract_job(client)
     assert response.status_code == 429
     assert response.headers["Retry-After"] == "1"  # never 0, which would invite a retry loop
 
     clock.now += 0.5
-    assert extract_from_url(client).status_code == 400
+    assert extract_job(client).status_code == 200
 
 
-def test_other_endpoints_are_not_limited(client, ai_limit, key_check):
+def test_requests_that_never_reach_anthropic_do_not_count(
+    client, ai_limit, anthropic_api, monkeypatch
+):
+    # Invalid request bodies: 422.
+    assert client.post("/api/ats/extract-job", json={}).status_code == 422
+    assert client.put("/api/settings/api-key", json={"api_key": ""}).status_code == 422
+    # A URL that is refused before anything is fetched: 400.
+    url = {"url": "ftp://example.com/job"}
+    assert client.post("/api/ats/extract-from-url", json=url).status_code == 400
+    # AI not set up (unsupported model): 503.
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", "not-a-model")
+    assert extract_job(client).status_code == 503
+    monkeypatch.setattr(ats_service, "ANTHROPIC_MODEL", "claude-opus-5-5")
+
+    # None of those used up the limit of 3, or reached Anthropic.
+    assert anthropic_api.sent == []
+    assert [extract_job(client).status_code for _ in range(3)] == [200, 200, 200]
+    assert extract_job(client).status_code == 429
+
+
+def test_other_endpoints_are_not_limited(client, ai_limit, anthropic_api):
     for _ in range(3):
-        extract_from_url(client)
-    assert extract_from_url(client).status_code == 429
+        extract_job(client)
+    assert extract_job(client).status_code == 429
 
     assert client.post("/api/jobs", json={"company": "Acme", "position": "x"}).status_code == 201
     assert client.get("/api/settings").status_code == 200

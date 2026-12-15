@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 import anthropic
 from pydantic import BaseModel, Field
 
-from . import user_settings
+from . import rate_limit, user_settings
 from .config import ANTHROPIC_MODEL, SUPPORTED_MODELS
 
 # Thinking is always on for current models and counts toward max_tokens, so the
@@ -56,6 +56,16 @@ class AINotConfiguredError(AIServiceError):
     """No Claude API credentials are available."""
 
     status_code = 503
+
+
+class AIRateLimitedError(AIServiceError):
+    """Too many requests to Anthropic recently. `retry_after` is in whole seconds."""
+
+    status_code = 429
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class InvalidAPIKeyError(AIServiceError):
@@ -165,13 +175,29 @@ def credentials_source() -> str | None:
     return "environment" if has_credentials() else None
 
 
+def _count_request_to_anthropic() -> None:
+    """
+    Count one request toward the AI rate limit, or raise AIRateLimitedError.
+
+    Called right before a request is sent, after every check that could
+    refuse it, so that refused and invalid requests never use up the limit.
+    """
+    limiter = rate_limit.ai_limiter
+    wait = limiter.try_acquire()
+    if wait is not None:
+        seconds, message = rate_limit.describe_wait(limiter, wait)
+        raise AIRateLimitedError(message, retry_after=seconds)
+
+
 def check_api_key(api_key: str) -> bool:
     """
     Ask Anthropic whether an API key works, without spending tokens.
 
     Returns True if the key was accepted and False if it could not be checked
-    (no connection, service error). Raises InvalidAPIKeyError if it was rejected.
+    (no connection, service error). Raises InvalidAPIKeyError if it was rejected,
+    and AIRateLimitedError if too many AI requests were made recently.
     """
+    _count_request_to_anthropic()
     try:
         anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=15).models.list(limit=1)
     except anthropic.AuthenticationError as e:
@@ -191,6 +217,7 @@ def _send(*, system: str, content: str, effort: str, output_format: type[BaseMod
     """
     if problem := setup_problem():
         raise AINotConfiguredError(problem)
+    _count_request_to_anthropic()
 
     messages = _client().beta.messages
     request: dict[str, Any] = {
