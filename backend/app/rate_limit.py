@@ -36,18 +36,36 @@ class RateLimiter:
         self._calls: deque[float] = deque()
         self._lock = threading.Lock()
 
+    def _wait(self, now: float) -> float | None:
+        """Drop calls that left the window; the seconds to wait, or None if there is room."""
+        while self._calls and self._calls[0] <= now - self.window:
+            self._calls.popleft()
+        if len(self._calls) >= self.limit:
+            return self._calls[0] + self.window - now
+        return None
+
+    def wait_time(self) -> float | None:
+        """
+        The seconds to wait if the limit is reached now, or None if there is room.
+
+        Counts nothing: for refusing early, before work that only leads to a
+        call. There may be no room any more by the time try_acquire is called.
+        """
+        if self.limit <= 0:
+            return None
+        with self._lock:
+            return self._wait(self.clock())
+
     def try_acquire(self) -> float | None:
         """Count a call and return None, or return the seconds to wait if the limit is reached."""
         if self.limit <= 0:
             return None
         with self._lock:
             now = self.clock()
-            while self._calls and self._calls[0] <= now - self.window:
-                self._calls.popleft()
-            if len(self._calls) >= self.limit:
-                return self._calls[0] + self.window - now
-            self._calls.append(now)
-            return None
+            wait = self._wait(now)
+            if wait is None:
+                self._calls.append(now)
+            return wait
 
     def reset(self) -> None:
         """Forget every call counted so far."""

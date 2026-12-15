@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.app import ats_service, config, rate_limit
-from backend.app.ats_service import JobDetails
+from backend.app.ats_service import JobPosting
 from backend.app.rate_limit import RateLimiter
 
 
@@ -76,6 +76,16 @@ def test_refused_calls_are_not_counted(clock):
 
     clock.now += 10
     assert limiter.try_acquire() is None
+
+
+def test_checking_the_wait_counts_nothing(clock):
+    limiter = RateLimiter(1, 60, clock=clock)
+
+    assert [limiter.wait_time() for _ in range(5)] == [None] * 5
+    assert limiter.try_acquire() is None
+    clock.now += 15
+    assert limiter.wait_time() == 45
+    assert limiter.try_acquire() == 45
 
 
 def test_a_limit_of_zero_turns_limiting_off(clock):
@@ -198,8 +208,13 @@ class FakeAnthropic:
 
     def _parse(self, **request):
         self.sent.append(request["model"])
-        details = JobDetails(
-            company="Acme", position="Engineer", location=None, salary_min=None, salary_max=None
+        details = JobPosting(
+            company="Acme",
+            position="Engineer",
+            location=None,
+            salary_min=None,
+            salary_max=None,
+            job_description=None,
         )
         return SimpleNamespace(stop_reason="end_turn", parsed_output=details, content=[])
 
@@ -284,3 +299,48 @@ def test_other_endpoints_are_not_limited(client, ai_limit, anthropic_api):
     assert client.get("/api/settings").status_code == 200
     assert client.get("/api/meta").status_code == 200
     assert client.delete("/api/settings/api-key").status_code == 200
+
+
+@pytest.fixture
+def job_page(monkeypatch):
+    """Replace the page download; records each URL that would have been fetched."""
+    fetched = []
+
+    def fetch_page_text(url):
+        fetched.append(url)
+        return "Acme is hiring an Engineer"
+
+    monkeypatch.setattr(ats_service, "fetch_page_text", fetch_page_text)
+    return fetched
+
+
+def import_url(client):
+    return client.post("/api/ats/extract-from-url", json={"url": "https://example.com/job"})
+
+
+def test_no_page_is_fetched_once_the_limit_is_reached(client, ai_limit, anthropic_api, job_page):
+    assert import_url(client).status_code == 200
+    for _ in range(2):
+        extract_job(client)
+
+    responses = [import_url(client) for _ in range(5)]
+
+    assert [response.status_code for response in responses] == [429] * 5
+    assert responses[0].headers["Retry-After"] == "60"
+    assert job_page == ["https://example.com/job"]  # only the import that was allowed
+    assert len(anthropic_api.sent) == 3
+
+
+def test_fetching_a_page_does_not_use_up_the_limit_by_itself(
+    client, ai_limit, anthropic_api, job_page, monkeypatch
+):
+    def unreadable(url):
+        job_page.append(url)
+        raise ats_service.JobPageError("That page could not be read.")
+
+    monkeypatch.setattr(ats_service, "fetch_page_text", unreadable)
+    assert [import_url(client).status_code for _ in range(5)] == [400] * 5
+
+    # Five pages fetched, none sent to Anthropic: the limit of 3 is untouched.
+    assert len(job_page) == 5
+    assert [extract_job(client).status_code for _ in range(4)] == [200, 200, 200, 429]

@@ -191,6 +191,11 @@ def credentials_source() -> str | None:
     return "environment" if has_credentials() else None
 
 
+def _rate_limited(wait: float) -> AIRateLimitedError:
+    seconds, message = rate_limit.describe_wait(rate_limit.ai_limiter, wait)
+    return AIRateLimitedError(message, retry_after=seconds)
+
+
 def _count_request_to_anthropic() -> None:
     """
     Count one request toward the AI rate limit, or raise AIRateLimitedError.
@@ -198,11 +203,21 @@ def _count_request_to_anthropic() -> None:
     Called right before a request is sent, after every check that could
     refuse it, so that refused and invalid requests never use up the limit.
     """
-    limiter = rate_limit.ai_limiter
-    wait = limiter.try_acquire()
+    wait = rate_limit.ai_limiter.try_acquire()
     if wait is not None:
-        seconds, message = rate_limit.describe_wait(limiter, wait)
-        raise AIRateLimitedError(message, retry_after=seconds)
+        raise _rate_limited(wait)
+
+
+def _refuse_if_rate_limited() -> None:
+    """
+    Raise AIRateLimitedError if the AI limit is already reached, counting nothing.
+
+    For work done before a request to Anthropic (downloading a job page), so
+    a client looping past the limit cannot keep the app fetching pages.
+    """
+    wait = rate_limit.ai_limiter.wait_time()
+    if wait is not None:
+        raise _rate_limited(wait)
 
 
 def check_api_key(api_key: str) -> bool:
@@ -345,6 +360,9 @@ def extract_job_details(job_description: str) -> dict:
 
 def fetch_and_extract_from_url(url: str) -> dict:
     """Fetch a job posting page and extract its details, including the description."""
+    # Only the request to Anthropic counts toward the limit (in _send), but
+    # once the limit is reached the page is not even fetched.
+    _refuse_if_rate_limited()
     page_text = fetch_page_text(url)
     posting = _ask_for(
         JobPosting,
