@@ -1,39 +1,15 @@
 """Shared pytest fixtures."""
 
-import atexit
-import os
-import shutil
-import tempfile
-from pathlib import Path
+# Must come first: pins the app's settings before anything imports the app.
+from tests import pinned_settings  # noqa: F401, I001
 
-# The app reads its settings once, when backend.app.config is imported, from
-# the environment and from the project's .env file (which never overrides a
-# variable that is already set). Every setting is pinned here, before the
-# app is imported, so neither a developer's shell nor their .env can change
-# what the tests see: empty means the default, and the data paths point
-# into a throwaway folder in case a test forgets its own fixture.
-_SANDBOX = Path(tempfile.mkdtemp(prefix="jobtrack-tests-"))
-atexit.register(shutil.rmtree, _SANDBOX, ignore_errors=True)
-PINNED_SETTINGS = {
-    "DATABASE_PATH": str(_SANDBOX / "jobtrack.db"),
-    "UPLOAD_DIR": str(_SANDBOX / "uploads"),
-    "SETTINGS_PATH": str(_SANDBOX / "settings.json"),
-    "JOBTRACK_ALLOWED_HOSTS": "",
-    "ANTHROPIC_MODEL": "",
-    "JOBTRACK_AI_RATE_LIMIT": "",
-    "JOBTRACK_AI_RATE_WINDOW_SECONDS": "",
-    "ANTHROPIC_API_KEY": "",
-    "ANTHROPIC_AUTH_TOKEN": "",
-}
-os.environ.update(PINNED_SETTINGS)
+import pytest
+from fastapi.testclient import TestClient
 
-import pytest  # noqa: E402 - the app must be imported after the settings are pinned
-from fastapi.testclient import TestClient  # noqa: E402
-
-from backend.app import ats_service, config, rate_limit, user_settings  # noqa: E402
-from backend.app.database import Database, db  # noqa: E402
-from backend.app.main import app  # noqa: E402
-from backend.app.routers import resumes  # noqa: E402
+from backend.app import ats_service, config, rate_limit, user_settings
+from backend.app.database import Database, db
+from backend.app.main import app
+from backend.app.routers import resumes
 
 
 @pytest.fixture(autouse=True)
